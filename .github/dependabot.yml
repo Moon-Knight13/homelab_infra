@@ -25,6 +25,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+
+  - package-ecosystem: "gomod"
+    directory: "/tools"
+    schedule:
+      interval: "weekly"
 # Language-specific managers are OFF by default, and must stay that way.
 #
 # Dependabot does not skip an ecosystem whose manifest is missing — it aborts

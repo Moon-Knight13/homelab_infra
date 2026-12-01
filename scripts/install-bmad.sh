@@ -15,6 +15,7 @@ if [[ "${BMAD_ENABLED:-1}" != "1" ]]; then
 fi
 
 BMAD_VERSION="${BMAD_VERSION:-6.9.0}"
+BMAD_INSTALL_SHA256="${BMAD_INSTALL_SHA256:-}"
 MARKER_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 MARKER_FILE="$MARKER_DIR/.template-bmad-version"
 mkdir -p "$MARKER_DIR"
@@ -31,8 +32,35 @@ if [[ "${BMAD_FORCE:-0}" != "1" ]] \
   exit 0
 fi
 
-npx -y "bmad-method@${BMAD_VERSION}" install --directory "$REPO_ROOT" \
+PACK_DIR="$(mktemp -d)"
+TARBALL_NAME="$(npm pack "bmad-method@${BMAD_VERSION}" --pack-destination "$PACK_DIR" 2>/dev/null)"
+TARBALL="$PACK_DIR/$TARBALL_NAME"
+
+if [[ ! -f "$TARBALL" ]]; then
+  echo "ERROR: Failed to download bmad-method@${BMAD_VERSION} tarball." >&2
+  rm -rf "$PACK_DIR"
+  exit 1
+fi
+
+if [[ -z "$BMAD_INSTALL_SHA256" ]]; then
+  echo "ERROR: BMAD_INSTALL_SHA256 is required for secure package verification."
+  echo "Set it in your environment or .env (do not hardcode secrets in repo files)."
+  rm -rf "$PACK_DIR"
+  exit 1
+fi
+
+ACTUAL_SHA256="$(sha256sum "$TARBALL" | awk '{print $1}')"
+if [[ "$ACTUAL_SHA256" != "$BMAD_INSTALL_SHA256" ]]; then
+  echo "ERROR: bmad-method package checksum mismatch."
+  echo "Expected: $BMAD_INSTALL_SHA256"
+  echo "Actual:   $ACTUAL_SHA256"
+  rm -rf "$PACK_DIR"
+  exit 1
+fi
+
+npx -y "$TARBALL" install --directory "$REPO_ROOT" \
   --modules bmm --tools claude-code --yes
+rm -rf "$PACK_DIR"
 
 # Only record success if the installer actually produced output at the repo
 # root; otherwise leave the marker absent so the next start retries.

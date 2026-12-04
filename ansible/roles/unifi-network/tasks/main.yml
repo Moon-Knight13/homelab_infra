@@ -1,0 +1,208 @@
+---
+# Converge UniFi gateway to declared network state.
+# Requires write-capable API credentials.
+# Run with --check for dry run.
+
+- name: Authenticate to UniFi controller
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/api/auth/login"
+    method: POST
+    body_format: json
+    body:
+      username: "{{ unifi_username }}"
+      password: "{{ unifi_password }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+    status_code: 200
+  register: unifi_auth
+  no_log: true
+
+- name: Store auth cookies
+  ansible.builtin.set_fact:
+    unifi_cookies: "{{ unifi_auth.cookies_string }}"
+  no_log: true
+
+# --- Networks / VLANs ---
+
+- name: Get current networks
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/networkconf"
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+  register: current_networks
+
+- name: Build current network name map
+  ansible.builtin.set_fact:
+    current_network_map: >-
+      {{ current_networks.json.data | items2dict(key_name='name', value_name='_id') }}
+
+- name: Create missing networks
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/networkconf"
+    method: POST
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    body_format: json
+    body:
+      name: "{{ item.name }}"
+      purpose: "{{ item.purpose | default('corporate') }}"
+      ip_subnet: "{{ item.subnet }}"
+      vlan: "{{ item.vlan | default(omit) }}"
+      vlan_enabled: "{{ item.vlan is defined }}"
+      dhcpd_enabled: "{{ item.dhcp_enabled | default(true) }}"
+      dhcpd_start: "{{ (item.dhcp_range | default('')).split(' - ')[0] | default(omit) }}"
+      dhcpd_stop: "{{ (item.dhcp_range | default('')).split(' - ')[1] | default(omit) }}"
+      network_isolation_enabled: "{{ item.isolation | default(false) }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+    status_code: [200, 201]
+  loop: "{{ networks }}"
+  when: item.name not in current_network_map
+  loop_control:
+    label: "{{ item.name }}"
+
+# --- WLANs ---
+
+- name: Get current WLANs
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/wlanconf"
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+  register: current_wlans
+
+- name: Build current WLAN name map
+  ansible.builtin.set_fact:
+    current_wlan_map: >-
+      {{ current_wlans.json.data | items2dict(key_name='name', value_name='_id') }}
+
+# WLAN creation requires network_id lookup; update existing WLANs
+- name: Update existing WLANs
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/wlanconf/{{ current_wlan_map[item.name] }}"
+    method: PUT
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    body_format: json
+    body:
+      enabled: "{{ item.enabled | default(true) }}"
+      security: "{{ item.security }}"
+      wpa_mode: "{{ item.wpa_mode | default(omit) }}"
+      pmf_mode: "{{ item.pmf | default('disabled') }}"
+      wlan_band: "{{ item.band | default('both') }}"
+      hide_ssid: "{{ item.hide_ssid | default(false) }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+    status_code: 200
+  loop: "{{ wlans }}"
+  when: item.name in current_wlan_map
+  loop_control:
+    label: "{{ item.name }}"
+
+# --- Firewall Groups ---
+
+- name: Get current firewall groups
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/firewallgroup"
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+  register: current_fw_groups
+
+- name: Build current firewall group name map
+  ansible.builtin.set_fact:
+    current_fw_group_map: >-
+      {{ current_fw_groups.json.data | items2dict(key_name='name', value_name='_id') }}
+
+- name: Create missing firewall groups
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/firewallgroup"
+    method: POST
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    body_format: json
+    body:
+      name: "{{ item.name }}"
+      group_type: "{{ item.type }}"
+      group_members: "{{ item.members }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+    status_code: [200, 201]
+  loop: "{{ firewall_groups }}"
+  when: item.name not in current_fw_group_map
+  loop_control:
+    label: "{{ item.name }}"
+
+# --- Client Overrides ---
+
+- name: Get all known clients
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/user"
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+  register: current_clients
+
+- name: Build client MAC to ID map
+  ansible.builtin.set_fact:
+    client_mac_map: >-
+      {{ current_clients.json.data | items2dict(key_name='mac', value_name='_id') }}
+
+- name: Refresh network map after creates
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/networkconf"
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+  register: refreshed_networks
+
+- name: Build network name to ID map
+  ansible.builtin.set_fact:
+    network_name_to_id: >-
+      {{ refreshed_networks.json.data | items2dict(key_name='name', value_name='_id') }}
+
+- name: Apply client network overrides
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/user/{{ client_mac_map[item.mac] }}"
+    method: PUT
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    body_format: json
+    body:
+      network_id: "{{ network_name_to_id[item.network_override] }}"
+      use_fixedip: false
+    validate_certs: "{{ unifi_validate_certs }}"
+    status_code: 200
+  loop: "{{ client_overrides }}"
+  when: item.mac in client_mac_map
+  loop_control:
+    label: "{{ item.name }}"
+
+# --- Fixed IPs ---
+
+- name: Apply fixed IP reservations
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/user/{{ client_mac_map[item.mac] }}"
+    method: PUT
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    body_format: json
+    body:
+      use_fixedip: true
+      fixed_ip: "{{ item.ip }}"
+      network_id: "{{ network_name_to_id[item.network] }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+    status_code: 200
+  loop: "{{ fixed_ips }}"
+  when: item.mac in client_mac_map
+  loop_control:
+    label: "{{ item.name }} -> {{ item.ip }}"
+
+# --- Logout ---
+
+- name: Logout from UniFi controller
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/api/auth/logout"
+    method: POST
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+    status_code: [200, 401]
+  no_log: true

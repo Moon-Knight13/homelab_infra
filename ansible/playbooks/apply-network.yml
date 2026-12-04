@@ -1,0 +1,23 @@
+---
+# Apply declared network state to UniFi gateway.
+# Usage:
+#   ansible-playbook ansible/playbooks/apply-network.yml --check   # dry run
+#   ansible-playbook ansible/playbooks/apply-network.yml           # apply
+#
+# Vars loaded from deployment overlay (homelab_planning):
+#   -e @../homelab_planning/deployments/home/network/desired-state.yml
+#
+# Credentials from environment or vault:
+#   -e unifi_username=MCD_RW -e unifi_password=<pass>
+#   or: -e @../homelab_planning/deployments/home/secrets/unifi.yml --ask-vault-pass
+
+- name: Converge UniFi network to desired state
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars_files:
+    - "{{ network_vars | default('../../../homelab_planning/deployments/home/network/desired-state.yml') }}"
+
+  roles:
+    - role: unifi-network

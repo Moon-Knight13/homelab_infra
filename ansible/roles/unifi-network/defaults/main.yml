@@ -1,0 +1,16 @@
+# Override these in deployment vars (homelab_planning/deployments/<name>/network/desired-state.yml)
+unifi_host: "https://10.5.0.1"
+unifi_username: ""
+unifi_password: ""
+unifi_site: "default"
+unifi_validate_certs: false
+
+networks: []
+wlans: []
+zones: []
+firewall_groups: []
+firewall_policies: []
+client_overrides: []
+fixed_ips: []
+port_forwards: []
+static_routes: []

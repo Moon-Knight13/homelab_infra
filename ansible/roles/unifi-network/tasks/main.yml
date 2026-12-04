@@ -1,7 +1,7 @@
 ---
 # Converge UniFi gateway to declared network state.
-# Requires write-capable API credentials.
-# Run with --check for dry run.
+# --check mode: read-only comparison, reports drift, sends NO writes.
+# Normal mode: requires write-capable API credentials.
 
 - name: Authenticate to UniFi controller
   ansible.builtin.uri:
@@ -15,13 +15,16 @@
     status_code: 200
   register: unifi_auth
   no_log: true
+  check_mode: false
 
 - name: Store auth cookies
   ansible.builtin.set_fact:
     unifi_cookies: "{{ unifi_auth.cookies_string }}"
   no_log: true
 
-# --- Networks / VLANs ---
+# ═══════════════════════════════════════════════════════════
+# READ CURRENT STATE (always runs, even in check mode)
+# ═══════════════════════════════════════════════════════════
 
 - name: Get current networks
   ansible.builtin.uri:
@@ -30,11 +33,135 @@
       Cookie: "{{ unifi_cookies }}"
     validate_certs: "{{ unifi_validate_certs }}"
   register: current_networks
+  check_mode: false
+
+- name: Get current WLANs
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/wlanconf"
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+  register: current_wlans
+  check_mode: false
+
+- name: Get current firewall groups
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/firewallgroup"
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+  register: current_fw_groups
+  check_mode: false
+
+- name: Get all known clients
+  ansible.builtin.uri:
+    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/user"
+    headers:
+      Cookie: "{{ unifi_cookies }}"
+    validate_certs: "{{ unifi_validate_certs }}"
+  register: current_clients
+  check_mode: false
+
+# ═══════════════════════════════════════════════════════════
+# BUILD LOOKUP MAPS
+# ═══════════════════════════════════════════════════════════
 
 - name: Build current network name map
   ansible.builtin.set_fact:
     current_network_map: >-
       {{ current_networks.json.data | items2dict(key_name='name', value_name='_id') }}
+    current_network_names: >-
+      {{ current_networks.json.data | map(attribute='name') | list }}
+
+- name: Build current WLAN name map
+  ansible.builtin.set_fact:
+    current_wlan_map: >-
+      {{ current_wlans.json.data | items2dict(key_name='name', value_name='_id') }}
+
+- name: Build current firewall group name map
+  ansible.builtin.set_fact:
+    current_fw_group_map: >-
+      {{ current_fw_groups.json.data | items2dict(key_name='name', value_name='_id') }}
+
+- name: Build client MAC to ID map
+  ansible.builtin.set_fact:
+    client_mac_map: >-
+      {{ current_clients.json.data | items2dict(key_name='mac', value_name='_id') }}
+
+- name: Build network name to ID map
+  ansible.builtin.set_fact:
+    network_name_to_id: >-
+      {{ current_networks.json.data | items2dict(key_name='name', value_name='_id') }}
+
+# ═══════════════════════════════════════════════════════════
+# DRIFT DETECTION (check mode: report only; apply mode: skip)
+# ═══════════════════════════════════════════════════════════
+
+- name: "DRIFT: missing networks"
+  ansible.builtin.debug:
+    msg: "WOULD CREATE network '{{ item.name }}' (VLAN {{ item.vlan | default('untagged') }}, subnet {{ item.subnet }})"
+  loop: "{{ networks }}"
+  when: item.name not in current_network_names
+  changed_when: true
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "DRIFT: missing WLANs"
+  ansible.builtin.debug:
+    msg: "WOULD CREATE WLAN '{{ item.name }}' (security={{ item.security }}, band={{ item.band | default('both') }})"
+  loop: "{{ wlans }}"
+  when: item.name not in current_wlan_map
+  changed_when: true
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "DRIFT: missing firewall groups"
+  ansible.builtin.debug:
+    msg: "WOULD CREATE firewall group '{{ item.name }}' ({{ item.type }}, members={{ item.members }})"
+  loop: "{{ firewall_groups }}"
+  when: item.name not in current_fw_group_map
+  changed_when: true
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "DRIFT: client overrides to apply"
+  ansible.builtin.debug:
+    msg: "WOULD OVERRIDE '{{ item.name }}' ({{ item.mac }}) to network '{{ item.network_override }}'"
+  loop: "{{ client_overrides }}"
+  when: item.mac in client_mac_map
+  changed_when: true
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "DRIFT: client overrides - device not seen"
+  ansible.builtin.debug:
+    msg: "SKIP '{{ item.name }}' ({{ item.mac }}) — device not in client list yet"
+  loop: "{{ client_overrides }}"
+  when: item.mac not in client_mac_map
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "DRIFT: fixed IPs to apply"
+  ansible.builtin.debug:
+    msg: "WOULD SET fixed IP {{ item.ip }} for '{{ item.name }}' ({{ item.mac }})"
+  loop: "{{ fixed_ips }}"
+  when: item.mac in client_mac_map
+  changed_when: true
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "SUMMARY: networks in desired state"
+  ansible.builtin.debug:
+    msg: "{{ networks | map(attribute='name') | list }} ({{ networks | length }} desired, {{ current_network_names | length }} current LAN networks)"
+
+- name: "SUMMARY: all desired networks present"
+  ansible.builtin.debug:
+    msg: "All {{ networks | length }} desired networks exist on gateway"
+  when: (networks | map(attribute='name') | list | difference(current_network_names)) | length == 0
+
+# ═══════════════════════════════════════════════════════════
+# APPLY (only in normal mode, never in check mode)
+# ═══════════════════════════════════════════════════════════
 
 - name: Create missing networks
   ansible.builtin.uri:
@@ -56,26 +183,12 @@
     validate_certs: "{{ unifi_validate_certs }}"
     status_code: [200, 201]
   loop: "{{ networks }}"
-  when: item.name not in current_network_map
+  when:
+    - not ansible_check_mode
+    - item.name not in current_network_map
   loop_control:
     label: "{{ item.name }}"
 
-# --- WLANs ---
-
-- name: Get current WLANs
-  ansible.builtin.uri:
-    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/wlanconf"
-    headers:
-      Cookie: "{{ unifi_cookies }}"
-    validate_certs: "{{ unifi_validate_certs }}"
-  register: current_wlans
-
-- name: Build current WLAN name map
-  ansible.builtin.set_fact:
-    current_wlan_map: >-
-      {{ current_wlans.json.data | items2dict(key_name='name', value_name='_id') }}
-
-# WLAN creation requires network_id lookup; update existing WLANs
 - name: Update existing WLANs
   ansible.builtin.uri:
     url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/wlanconf/{{ current_wlan_map[item.name] }}"
@@ -93,24 +206,11 @@
     validate_certs: "{{ unifi_validate_certs }}"
     status_code: 200
   loop: "{{ wlans }}"
-  when: item.name in current_wlan_map
+  when:
+    - not ansible_check_mode
+    - item.name in current_wlan_map
   loop_control:
     label: "{{ item.name }}"
-
-# --- Firewall Groups ---
-
-- name: Get current firewall groups
-  ansible.builtin.uri:
-    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/firewallgroup"
-    headers:
-      Cookie: "{{ unifi_cookies }}"
-    validate_certs: "{{ unifi_validate_certs }}"
-  register: current_fw_groups
-
-- name: Build current firewall group name map
-  ansible.builtin.set_fact:
-    current_fw_group_map: >-
-      {{ current_fw_groups.json.data | items2dict(key_name='name', value_name='_id') }}
 
 - name: Create missing firewall groups
   ansible.builtin.uri:
@@ -126,37 +226,11 @@
     validate_certs: "{{ unifi_validate_certs }}"
     status_code: [200, 201]
   loop: "{{ firewall_groups }}"
-  when: item.name not in current_fw_group_map
+  when:
+    - not ansible_check_mode
+    - item.name not in current_fw_group_map
   loop_control:
     label: "{{ item.name }}"
-
-# --- Client Overrides ---
-
-- name: Get all known clients
-  ansible.builtin.uri:
-    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/user"
-    headers:
-      Cookie: "{{ unifi_cookies }}"
-    validate_certs: "{{ unifi_validate_certs }}"
-  register: current_clients
-
-- name: Build client MAC to ID map
-  ansible.builtin.set_fact:
-    client_mac_map: >-
-      {{ current_clients.json.data | items2dict(key_name='mac', value_name='_id') }}
-
-- name: Refresh network map after creates
-  ansible.builtin.uri:
-    url: "{{ unifi_host }}/proxy/network/api/s/{{ unifi_site }}/rest/networkconf"
-    headers:
-      Cookie: "{{ unifi_cookies }}"
-    validate_certs: "{{ unifi_validate_certs }}"
-  register: refreshed_networks
-
-- name: Build network name to ID map
-  ansible.builtin.set_fact:
-    network_name_to_id: >-
-      {{ refreshed_networks.json.data | items2dict(key_name='name', value_name='_id') }}
 
 - name: Apply client network overrides
   ansible.builtin.uri:
@@ -171,11 +245,11 @@
     validate_certs: "{{ unifi_validate_certs }}"
     status_code: 200
   loop: "{{ client_overrides }}"
-  when: item.mac in client_mac_map
+  when:
+    - not ansible_check_mode
+    - item.mac in client_mac_map
   loop_control:
     label: "{{ item.name }}"
-
-# --- Fixed IPs ---
 
 - name: Apply fixed IP reservations
   ansible.builtin.uri:
@@ -191,11 +265,15 @@
     validate_certs: "{{ unifi_validate_certs }}"
     status_code: 200
   loop: "{{ fixed_ips }}"
-  when: item.mac in client_mac_map
+  when:
+    - not ansible_check_mode
+    - item.mac in client_mac_map
   loop_control:
     label: "{{ item.name }} -> {{ item.ip }}"
 
-# --- Logout ---
+# ═══════════════════════════════════════════════════════════
+# LOGOUT
+# ═══════════════════════════════════════════════════════════
 
 - name: Logout from UniFi controller
   ansible.builtin.uri:
@@ -204,5 +282,7 @@
     headers:
       Cookie: "{{ unifi_cookies }}"
     validate_certs: "{{ unifi_validate_certs }}"
-    status_code: [200, 401]
+    status_code: [200, 401, 403]
   no_log: true
+  check_mode: false
+  ignore_errors: true

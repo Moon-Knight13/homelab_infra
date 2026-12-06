@@ -1,0 +1,37 @@
+---
+- name: Create Coolify data directory
+  ansible.builtin.file:
+    path: "{{ coolify_data_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Check if Coolify is already installed
+  ansible.builtin.stat:
+    path: "{{ coolify_data_dir }}/source/docker-compose.yml"
+  register: coolify_installed
+
+- name: Download Coolify installer
+  ansible.builtin.get_url:
+    url: https://cdn.coollabs.io/coolify/install.sh
+    dest: /tmp/coolify-install.sh
+    mode: "0755"
+  when: not coolify_installed.stat.exists
+
+- name: Run Coolify installer
+  ansible.builtin.command:
+    cmd: /bin/bash /tmp/coolify-install.sh -f
+  environment:
+    COOLIFY_APP_PORT: "{{ coolify_port_http }}"
+  when: not coolify_installed.stat.exists
+  changed_when: true
+
+- name: Remove installer script
+  ansible.builtin.file:
+    path: /tmp/coolify-install.sh
+    state: absent
+
+- name: Ensure Coolify services are running
+  ansible.builtin.command:
+    cmd: docker compose up -d
+    chdir: "{{ coolify_data_dir }}/source"
+  changed_when: false

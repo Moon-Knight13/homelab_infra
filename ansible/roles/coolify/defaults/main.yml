@@ -1,0 +1,5 @@
+coolify_version: "latest"
+coolify_data_dir: "/data/coolify"
+coolify_port_http: 8000
+coolify_port_https: 8443
+coolify_auto_update: false

@@ -415,17 +415,17 @@
   <p class="lead">The platform is built as layers. Each depends only on the layers beneath it. Independent pieces stay compatible because the contracts between layers are fixed before build begins.</p>
 
   <div class="layers">
-    <div class="layer"><span class="tag">L0</span><span class="name">Power &amp; install</span><span class="what">PXE boot and unattended OS install — no keyboard, no console</span></div>
-    <div class="layer"><span class="tag">L1</span><span class="name">Virtualisation</span><span class="what">Proxmox VE hypervisors running all workloads in virtual machines</span></div>
-    <div class="layer"><span class="tag">L2</span><span class="name">Network policy</span><span class="what">pfSense firewall with zone-based rules generated from one policy source</span></div>
-    <div class="layer"><span class="tag">L3</span><span class="name">Hardening</span><span class="what">CIS benchmark applied via Ansible, re-scanned on schedule for drift</span></div>
-    <div class="layer"><span class="tag">L4</span><span class="name">Platform services</span><span class="what">Identity (Authentik), secrets (Vault), PKI, monitoring, container management</span></div>
-    <div class="layer"><span class="tag">L5</span><span class="name">Workloads</span><span class="what">Application services, each onboarded through a readiness checklist</span></div>
+    <div class="layer"><span class="tag">L0</span><span class="name">Bare metal</span><span class="what">Ansible-provisioned Debian hosts — USB or PXE install, unattended config</span></div>
+    <div class="layer"><span class="tag">L1</span><span class="name">Container host</span><span class="what">Docker engine with security defaults — rootless where possible, socket protection, log limits</span></div>
+    <div class="layer"><span class="tag">L2</span><span class="name">Network policy</span><span class="what">Capable-gateway firewall — zone-based rules validated from one policy source</span></div>
+    <div class="layer"><span class="tag">L3</span><span class="name">Hardening</span><span class="what">CIS benchmark applied via Ansible, Wazuh SIEM agents, re-scanned on schedule for drift</span></div>
+    <div class="layer"><span class="tag">L4</span><span class="name">Platform services</span><span class="what">Coolify PaaS, Vault secrets, monitoring, DNS, reverse proxy</span></div>
+    <div class="layer"><span class="tag">L5</span><span class="name">Workloads</span><span class="what">Application containers, each onboarded through a readiness checklist</span></div>
   </div>
 
   <p class="layer-note">Two golden rules: <strong>a layer never depends on anything above it</strong> (so a rebuild can never deadlock), and <strong>logic is generic while specifics live in data files</strong> (so moving to different hardware means editing inventory, not rewriting roles).</p>
 
-  <div class="note">Network facts, host inventory, and zone definitions each exist in exactly one machine-readable file. Firewall rules, virtualisation checks, and service placement are generated from that source — they cannot quietly disagree.</div>
+  <div class="note">Network facts, host inventory, and zone definitions each exist in exactly one machine-readable file. Firewall rules, container placement, and service configuration are generated from that source — they cannot quietly disagree.</div>
 </section>
 
 <section id="stack">
@@ -435,16 +435,16 @@
 
   <div class="tablewrap"><table>
     <tr><th>Layer</th><th>Tool</th><th>Role</th></tr>
-    <tr><td>L0–L1</td><td>Proxmox VE</td><td>Hypervisor — headless install via PXE, all workloads virtualised</td></tr>
-    <tr><td>L2</td><td>pfSense</td><td>Firewall and network policy engine — rules generated from code</td></tr>
-    <tr><td>L0–L5</td><td>Ansible + Vault</td><td>IaC engine — playbooks, roles, encrypted secrets (ansible-vault)</td></tr>
+    <tr><td>L0</td><td>Debian 13 (Trixie)</td><td>Stable, minimal, CIS-benchmarkable bare-metal host OS</td></tr>
+    <tr><td>L1</td><td>Docker Engine</td><td>Container runtime — images scanned, deployed by digest, log-limited</td></tr>
+    <tr><td>L2</td><td>Capable-gateway adapter</td><td>Firewall policy engine — UniFi, OPNsense, or pfSense via Ansible adapters</td></tr>
+    <tr><td>L0–L5</td><td>Ansible</td><td>IaC engine — provisioning, drift detection, full rebuild from source</td></tr>
     <tr><td>L3</td><td>CIS Benchmarks</td><td>Host hardening via ansible-lockdown, continuous compliance scanning</td></tr>
-    <tr><td>L4</td><td>Authentik</td><td>Identity provider — MFA, SSO (phased rollout), lifecycle management</td></tr>
-    <tr><td>L4</td><td>HashiCorp Vault</td><td>Secrets management, internal PKI and certificate authority</td></tr>
-    <tr><td>L4–L5</td><td>Podman / Docker</td><td>Container runtimes — images scanned and deployed by digest</td></tr>
-    <tr><td>L4</td><td>Wazuh + Suricata</td><td>SIEM and network intrusion detection — survives failover</td></tr>
-    <tr><td>CI</td><td>GitHub Actions + GHCR</td><td>Automation, container registry — off-platform, publicly auditable</td></tr>
-    <tr><td>CI</td><td>Trivy</td><td>Image and IaC vulnerability scanning in CI</td></tr>
+    <tr><td>L3</td><td>Wazuh</td><td>SIEM — host agents, FIM, rootkit detection, vulnerability scanning</td></tr>
+    <tr><td>L4</td><td>Coolify</td><td>Self-hosted PaaS — git-push deploy, reverse proxy, TLS, container management</td></tr>
+    <tr><td>L4</td><td>HashiCorp Vault</td><td>Secrets management, backed up off-host, Ansible-seeded</td></tr>
+    <tr><td>L4</td><td>Restic</td><td>Scheduled backups — NAS + cloud, 3-2-1 strategy</td></tr>
+    <tr><td>CI</td><td>GitHub Actions</td><td>Secret scan, SAST, container scan — required checks block merge</td></tr>
   </table></div>
 
   <p class="layer-note">Assurance frameworks mapped (not just cited): <strong>UK Secure by Design</strong>, <strong>CIS Benchmarks</strong>, <strong>OWASP Top 10</strong>, and <strong>MITRE ATT&amp;CK + ATLAS</strong>.</p>
@@ -482,14 +482,14 @@
   <p class="lead">The build is strictly sequenced: each phase depends on the one before it. The same sequence is drilled as the disaster-recovery reroll — if it rebuilds unattended, the design is proven.</p>
 
   <div class="flow">
-    <div class="step"><b>1 · Provision</b><span>Machines PXE boot and install themselves unattended</span></div>
-    <div class="step"><b>2 · Network</b><span>Firewall and zone policies come up alongside a temporary build network</span></div>
-    <div class="step gate"><b>3 · Verify</b><span>Connectivity through the new network is proven before cutover</span></div>
-    <div class="step"><b>4 · Cut over</b><span>Hosts move to production network; build path is retired</span></div>
+    <div class="step"><b>1 · Provision</b><span>Debian installed (USB or PXE), Ansible configures host to known-good state</span></div>
+    <div class="step"><b>2 · Docker</b><span>Docker engine installed with security defaults, Coolify deployed as PaaS</span></div>
+    <div class="step"><b>3 · Network</b><span>Firewall zone policies validated, DNS and reverse proxy configured</span></div>
+    <div class="step gate"><b>4 · Verify</b><span>Connectivity and service routing proven before proceeding</span></div>
     <div class="step gate"><b>5 · Rotate</b><span>Every credential used during build is rotated — build-time secrets are now useless</span></div>
-    <div class="step"><b>6 · Harden</b><span>CIS benchmark applied and audited; failure blocks progress</span></div>
-    <div class="step"><b>7 · Services</b><span>Identity, secrets management, monitoring, and container platform come up</span></div>
-    <div class="step"><b>8 · Workloads</b><span>Application services deploy; critical data restored from encrypted backup</span></div>
+    <div class="step"><b>6 · Harden</b><span>CIS benchmark applied and audited; Wazuh agents deployed; failure blocks progress</span></div>
+    <div class="step"><b>7 · Services</b><span>Vault, monitoring, backup, and platform services come up</span></div>
+    <div class="step"><b>8 · Workloads</b><span>Application containers deploy via Coolify; critical data restored from backup</span></div>
   </div>
 
   <p class="layer-note">Amber steps are verification gates — the sequence stops on failure rather than proceeding. Destructive steps are double-gated: an explicit confirmation flag <em>and</em> an environment lock that refuses to run against the wrong target.</p>

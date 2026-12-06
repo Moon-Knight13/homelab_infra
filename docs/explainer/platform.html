@@ -151,7 +151,7 @@
   <h2>Twenty-one capabilities, seven jobs</h2>
   <p class="lead">The specification locks 21 capabilities — each with a stated intent and a concrete success test. Grouped by the job they do. The tags map each group to its underlying capabilities.</p>
   <div class="cards">
-    <div class="card"><h3>Provision &amp; virtualise</h3><p>Turn bare machines on and install them over the network, unattended — no keyboard, no console — then run everything inside a virtualisation layer with validated network profiles.<span class="caps">CAP-1 · 4 · 5 · 6</span></p></div>
+    <div class="card"><h3>Provision &amp; configure</h3><p>Install Debian on bare machines (USB or PXE), then configure the host, Docker engine, and Coolify to a known-good state via Ansible — unattended after first boot.<span class="caps">CAP-1 · 4 · 5 · 6</span></p></div>
     <div class="card"><h3>Network as policy</h3><p>The firewall is code. The network splits into isolated zones that deny each other by default; only explicitly written rules allow a flow — and every rule is generated from one policy file.<span class="caps">CAP-2 · 3</span></p></div>
     <div class="card"><h3>Harden &amp; prove</h3><p>Servers are hardened to the CIS benchmark before any change can merge, re-scanned on a schedule for drift, and assured against the UK Secure by Design framework with named risk owners.<span class="caps">CAP-7 · 10</span></p></div>
     <div class="card"><h3>Identity &amp; access</h3><p>Multi-factor is mandatory for admin access. Rights follow a lifecycle: recorded approval, single sign-on rolled out in phases, quarterly review, offboarding that provably removes every key.<span class="caps">CAP-11 · 16</span></p></div>
@@ -166,16 +166,16 @@
   <h2>Built on proven, open tooling</h2>
   <p class="lead">Every tool choice here is design-level and public — the pattern names them openly. Only the deployment data <em>behind</em> them (addresses, hosts, secrets) is private. Choices are pinned by digest or version and tracked against upstream releases within defined windows.</p>
   <div class="zones">
-    <div class="zone"><b>Proxmox VE</b><i>virtualisation host, installed headlessly</i></div>
-    <div class="zone"><b>pfSense</b><i>firewall &amp; network policy engine</i></div>
-    <div class="zone"><b>Ansible</b><i>IaC engine + encrypted secrets (Vault)</i></div>
+    <div class="zone"><b>Debian 13</b><i>stable, minimal bare-metal host OS</i></div>
+    <div class="zone"><b>Docker Engine</b><i>container runtime with security defaults</i></div>
+    <div class="zone"><b>Coolify</b><i>self-hosted PaaS — git-push deploy, reverse proxy, TLS</i></div>
+    <div class="zone"><b>Capable-gateway</b><i>firewall adapter — UniFi, OPNsense, or pfSense</i></div>
+    <div class="zone"><b>Ansible</b><i>IaC engine — provisioning, drift detection, rebuild</i></div>
     <div class="zone"><b>CIS Benchmarks</b><i>host hardening via ansible-lockdown</i></div>
-    <div class="zone"><b>GitHub Actions + GHCR</b><i>CI gates &amp; container registry, off-platform</i></div>
-    <div class="zone"><b>Trivy</b><i>image &amp; IaC vulnerability scanning</i></div>
-    <div class="zone"><b>Authentik</b><i>identity provider, phased single sign-on</i></div>
-    <div class="zone"><b>HashiCorp Vault</b><i>secrets management &amp; internal PKI</i></div>
-    <div class="zone"><b>Podman / Docker</b><i>container runtimes (Podman default)</i></div>
-    <div class="zone"><b>Wazuh + Suricata</b><i>SIEM and intrusion detection</i></div>
+    <div class="zone"><b>Wazuh</b><i>SIEM — host agents, FIM, vulnerability scanning</i></div>
+    <div class="zone"><b>HashiCorp Vault</b><i>secrets management, backed up off-host</i></div>
+    <div class="zone"><b>Restic</b><i>scheduled backups — NAS + cloud, 3-2-1 strategy</i></div>
+    <div class="zone"><b>GitHub Actions</b><i>CI gates — secret scan, SAST, container scan</i></div>
   </div>
   <p class="layer-note">Assurance frameworks: <strong>UK Secure by Design</strong>, <strong>CIS Benchmarks</strong>, <strong>OWASP Top 10</strong>, and <strong>MITRE ATT&amp;CK + ATLAS</strong> — mapped in the security case, not just cited.</p>
 </section>
@@ -195,7 +195,7 @@
     <tr><td>It rebuilds unattended</td><td>Scheduled reroll drills complete with no manual step beyond declared power actions</td></tr>
     <tr><td>Hardening actually holds</td><td>The CIS post-audit gate blocks a merge when controls fail; drift is caught by scheduled live scans</td></tr>
     <tr><td>The evidence is credible</td><td>The evidence pack passes review by an assessor <em>independent of the author</em></td></tr>
-    <tr><td>Deepest hardening, on target</td><td>The hypervisor host passes CIS Level 2 — or carries formal, signed-off waivers</td></tr>
+    <tr><td>Deepest hardening, on target</td><td>Container hosts pass CIS Level 2 — or carry formal, signed-off waivers</td></tr>
     <tr><td>The pattern is portable</td><td>Stood up at least once on non-reference hardware by inventory swap alone</td></tr>
     <tr><td>Policy breaks are caught</td><td>An intentional policy break fails the automated checks as designed</td></tr>
   </table></div>
@@ -206,30 +206,30 @@
   <h2>Six layers, strict rules between them</h2>
   <p class="lead">The platform is built as layers, each depending only on the layers beneath it. Independent pieces stay compatible because the rules between layers are fixed up front — that is what the architecture defines.</p>
   <div class="layers">
-    <div class="layer"><span class="tag">L0</span><span class="name">Power &amp; install</span><span class="what">turns machines on and installs them over the network, unattended</span></div>
-    <div class="layer"><span class="tag">L1</span><span class="name">Virtualisation</span><span class="what">the hosts running the virtual machines everything lives in</span></div>
-    <div class="layer"><span class="tag">L2</span><span class="name">Network policy</span><span class="what">the firewall and network zones — every rule generated from one policy file</span></div>
-    <div class="layer"><span class="tag">L3</span><span class="name">Hardening</span><span class="what">CIS security benchmark applied and continuously re-checked for drift</span></div>
-    <div class="layer"><span class="tag">L4</span><span class="name">Platform services</span><span class="what">identity &amp; MFA, secrets management, container management, monitoring</span></div>
-    <div class="layer"><span class="tag">L5</span><span class="name">Workloads</span><span class="what">the actual services, each onboarded through a readiness checklist</span></div>
+    <div class="layer"><span class="tag">L0</span><span class="name">Bare metal</span><span class="what">Ansible-provisioned Debian hosts — USB or PXE install, unattended config</span></div>
+    <div class="layer"><span class="tag">L1</span><span class="name">Container host</span><span class="what">Docker engine with security defaults — rootless where possible, socket protection</span></div>
+    <div class="layer"><span class="tag">L2</span><span class="name">Network policy</span><span class="what">capable-gateway firewall — zone-based rules validated from one policy source</span></div>
+    <div class="layer"><span class="tag">L3</span><span class="name">Hardening</span><span class="what">CIS benchmark applied, Wazuh SIEM agents, continuously re-checked for drift</span></div>
+    <div class="layer"><span class="tag">L4</span><span class="name">Platform services</span><span class="what">Coolify PaaS, Vault secrets, monitoring, DNS, reverse proxy</span></div>
+    <div class="layer"><span class="tag">L5</span><span class="name">Workloads</span><span class="what">application containers, each onboarded through a readiness checklist</span></div>
   </div>
   <p class="layer-note">Two golden rules: <strong>a layer never depends on anything above it</strong> (so a rebuild can never deadlock), and <strong>logic is generic while specifics live in data files</strong> (so moving to different hardware means editing data, not rewriting code).</p>
-  <div class="note">One consequence worth naming: facts like the network layout exist in exactly <em>one</em> machine-readable file. Firewall rules, virtualisation checks, service placement, and even the diagrams in documents like this one are generated from it — so they cannot quietly disagree.</div>
+  <div class="note">One consequence worth naming: facts like the network layout exist in exactly <em>one</em> machine-readable file. Firewall rules, container placement, service configuration, and even the diagrams in documents like this one are generated from it — so they cannot quietly disagree.</div>
 </section>
 
 <section id="rebuild">
   <p class="kicker">Rebuild story · how it works</p>
   <h2>From bare metal to healthy, unattended</h2>
-  <p class="lead">"Reroll" is the platform's disaster-recovery plan and its proof of quality: the same scripted sequence, drilled on a schedule. It assumes only powered machines and a basic build network — which is treated as untrusted.</p>
+  <p class="lead">"Reroll" is the platform's disaster-recovery plan and its proof of quality: the same scripted sequence, drilled on a schedule. It assumes only powered machines and a network connection — the build path is treated as untrusted.</p>
   <div class="flow">
-    <div class="step"><b>1 · Install</b><span>machines boot from the network and install themselves, no keyboard involved</span></div>
-    <div class="step"><b>2 · Network up</b><span>the firewall and all network zones come up alongside the build network</span></div>
-    <div class="step gate"><b>3 · Verify</b><span>connectivity through the new network is proven before anything is switched over</span></div>
-    <div class="step"><b>4 · Cut over</b><span>hosts move onto the real network; the temporary build path is retired</span></div>
+    <div class="step"><b>1 · Install</b><span>Debian installed (USB or PXE), Ansible configures host to known-good state</span></div>
+    <div class="step"><b>2 · Docker + Coolify</b><span>Docker engine deployed with security defaults, Coolify installed as PaaS</span></div>
+    <div class="step"><b>3 · Network</b><span>firewall zone policies validated, DNS and reverse proxy configured</span></div>
+    <div class="step gate"><b>4 · Verify</b><span>connectivity and service routing proven before proceeding</span></div>
     <div class="step gate"><b>5 · Burn keys</b><span>every credential used during the build is rotated — anything exposed early is now useless</span></div>
-    <div class="step"><b>6 · Harden</b><span>CIS benchmark applied and audited; failure blocks progress</span></div>
-    <div class="step"><b>7 · Services</b><span>identity, secrets, management and monitoring services come up</span></div>
-    <div class="step"><b>8 · Restore</b><span>workloads deploy and critical service data is restored from encrypted backup</span></div>
+    <div class="step"><b>6 · Harden</b><span>CIS benchmark applied and audited; Wazuh agents deployed; failure blocks progress</span></div>
+    <div class="step"><b>7 · Services</b><span>Vault, monitoring, backup, and platform services come up</span></div>
+    <div class="step"><b>8 · Restore</b><span>application containers deploy via Coolify; critical data restored from backup</span></div>
   </div>
   <p class="layer-note">Destructive steps are double-gated: an explicit confirmation flag <em>and</em> an environment lock that refuses to run against the wrong target. Amber steps are verification gates — the sequence stops rather than proceeds on failure.</p>
 </section>
@@ -237,7 +237,7 @@
 <section id="security">
   <p class="kicker">Security · how it works</p>
   <h2>Deny by default, prove continuously</h2>
-  <p class="lead">The network is divided into isolated zones. No zone may talk to another unless a written rule allows that specific flow — and those rules are generated from the single policy file, for the main firewall and the standby appliance alike.</p>
+  <p class="lead">The network is divided into isolated zones. No zone may talk to another unless a written rule allows that specific flow — and those rules are generated from a single policy file, validated by Ansible against the live firewall state.</p>
   <div class="zones">
     <div class="zone"><b>Management</b><i>admin access only, MFA enforced</i></div>
     <div class="zone"><b>User &amp; developer</b><i>day-to-day work, no direct admin reach</i></div>
@@ -251,7 +251,7 @@
     <div class="card"><h3>Hardened, and it stays hardened</h3><p>CIS benchmark compliance gates every merge, and live hosts are re-scanned on a schedule — drift raises an alert and lands in the evidence record.</p></div>
     <div class="card"><h3>Identity first</h3><p>MFA is mandatory for privileged access. Access follows a lifecycle: recorded approval, quarterly review, and offboarding that provably removes every key — from one owned access file.</p></div>
     <div class="card"><h3>Secrets never in the open</h3><p>All secrets are encrypted at rest in a private repository; automated leak checks and human review guard the public one. The public pattern never contains real addresses or credentials.</p></div>
-    <div class="card"><h3>Failover without going blind</h3><p>If the main firewall fails, a standby appliance holds the same deny-by-default policy. Entering failover raises an alert and restoring full inspection is tracked to completion.</p></div>
+    <div class="card"><h3>Observable and recoverable</h3><p>Wazuh SIEM monitors all hosts for intrusions, file changes, and vulnerabilities. If the firewall fails, the deny-by-default stance is maintained and an alert fires. Recovery is a known, drilled sequence.</p></div>
   </div>
 </section>
 
@@ -278,13 +278,13 @@
   <p class="lead">A plan that hides its risks isn't credible, and a scope with no edges grows without limit. Both are stated plainly and tracked, not wished away.</p>
   <div class="tablewrap"><table>
     <tr><th>Item</th><th>Position</th></tr>
-    <tr><td>Young management tool <span class="pill warn">watched</span></td><td>The container-management service is a young project with a recent serious vulnerability. Mitigations: minimum safe version enforced, isolated management zone, fast security-update policy, and a named fallback product with a plain exit path.</td></tr>
-    <tr><td>Ageing standby firewall <span class="pill warn">watched</span></td><td>The failover appliance is older hardware. It only carries the continuity role, holds the same policy, and its replacement is an inventory swap by design.</td></tr>
+    <tr><td>Young PaaS tool <span class="pill warn">watched</span></td><td>Coolify is a younger project. Mitigations: minimum safe version enforced, isolated management access, fast security-update policy, and a plain exit path to raw Docker Compose if needed.</td></tr>
+    <tr><td>No firewall HA <span class="pill warn">accepted</span></td><td>Single capable-gateway firewall with no standby. Accepted risk with mitigations: config-as-code rebuild, deny-by-default stance maintained on failure, risk-register entry.</td></tr>
     <tr><td>Single administrator <span class="pill good">mitigated</span></td><td>Handover survivability is a tested requirement: documentation drills, a sealed recovery seed, and a disposable admin workstation mean a stranger can take over.</td></tr>
-    <tr><td>Deepest hardening level <span class="pill warn">deferred</span></td><td>CIS Level 1 is the enforced gate today; Level 2 on the hypervisor is a 12-month target pending validation on live hardware, with formal waivers where controls conflict.</td></tr>
-    <tr><td>Monitoring product choice <span class="pill good">deferred safely</span></td><td>The rules are fixed (central logs, 30-day/1-year retention, a deliberately short alert list, log archive survives rebuilds); the specific product is chosen at implementation.</td></tr>
+    <tr><td>Deepest hardening level <span class="pill warn">deferred</span></td><td>CIS Level 1 is the enforced gate today; Level 2 on container hosts is a 12-month target pending validation on live hardware, with formal waivers where controls conflict.</td></tr>
+    <tr><td>Identity provider <span class="pill good">deferred safely</span></td><td>MFA is enforced at the firewall and service level. A centralized identity provider (SSO) is planned for phased rollout once core services are stable.</td></tr>
   </table></div>
-  <div class="note caution">Explicit non-goals keep the scope honest: no bulk service rollout yet, no offsite backup until capacity exists, no host full-disk encryption (it conflicts with unattended rebuild), no forensic archive through a reroll, and no lock to specific hardware models. Each is a chosen exclusion with a reason, not an oversight.</div>
+  <div class="note caution">Explicit non-goals keep the scope honest: no bulk service rollout (services onboard one at a time), no host full-disk encryption (conflicts with unattended rebuild), no forensic archive through a reroll, and no lock to specific hardware models or firewall vendors. Each is a chosen exclusion with a reason, not an oversight.</div>
 </section>
 
 </main>

@@ -1,0 +1,8 @@
+galaxy_info:
+  role_name: debian-base
+  description: Provision a Debian host to a secure baseline — updates, hardening prereqs, NTP, firewall defaults, and unattended-upgrades
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies: []

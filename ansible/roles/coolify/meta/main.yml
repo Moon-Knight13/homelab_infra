@@ -1,0 +1,9 @@
+galaxy_info:
+  role_name: coolify
+  description: Install Coolify self-hosted PaaS — git-push deploy pipeline, reverse proxy, TLS, container management
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies:
+  - role: docker-host

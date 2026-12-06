@@ -1,0 +1,9 @@
+galaxy_info:
+  role_name: docker-host
+  description: Install and configure Docker Engine with security defaults — log limits, socket protection, NVIDIA Container Toolkit (optional)
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies:
+  - role: debian-base

@@ -5,28 +5,24 @@
 Public pattern repository for a reusable, infrastructure-as-code homelab platform.
 Roles, playbooks, templates, CI workflows, and documentation — no deployment specifics.
 
-## Home deployment
+## Reference deployment
 
-The active home deployment uses this pattern under `server-only-into-existing-net`
-profile (CAP-23) with a UDR7 as capable-gateway. The deployment overlay lives in a
-separate private repo (`homelab_planning/deployments/home/`).
+The active reference deployment uses `server-only-into-existing-net` profile (CAP-23)
+with a capable-gateway firewall. The deployment overlay lives in a separate private
+repo. See the planning consolidation doc there for full architecture decisions.
 
-**Current deployment plan:**
-`homelab_planning/deployments/home/docs/planning-consolidation-2026-12-06.md`
-
-Architecture: Debian 13 + Coolify (no Proxmox), UDR7 firewall (no pfSense),
-4-VLAN on 10.5.x.0/24 with phased additions. ~30 Docker containers on legion,
-peanut as NAS, witcher as AI compute, norvuna as game server.
+Architecture: Debian 13 + Coolify + Docker, capable-gateway firewall, multi-VLAN
+segmentation with phased additions. Multiple hosts with role-based allocation
+(server, NAS, AI compute, game streaming).
 
 ## What's built so far
 
-- UniFi API helper: `scripts/unifi-api.sh` (read-only UDR7 access)
-- Ansible unifi-network role: `ansible/roles/unifi-network/` (validates live state against desired-state.yml)
-- Ansible apply-network playbook: `ansible/playbooks/apply-network.yml`
+- UniFi capable-gateway adapter: `scripts/unifi-api.sh` (read-only API access)
+- Ansible roles: `ansible/roles/` (unifi-network, debian-base, docker-host, coolify)
+- Ansible playbooks: `ansible/playbooks/apply-network.yml`
 - CI: GitHub Actions (ci, semgrep, secret-scan)
-- GitHub Pages: explainer docs (describe the reusable PATTERN, not this deployment)
+- GitHub Pages: explainer docs (describe the reusable PATTERN, not any deployment)
 
 ## Open issues
 
-Use `gh issue list` for current work. Key issue: none blocking — planning
-consolidation (#69) and service allocation (#61) are resolved.
+Use `gh issue list` for current work.

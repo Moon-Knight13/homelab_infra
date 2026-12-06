@@ -1,0 +1,18 @@
+debian_base_timezone: "Europe/London"
+debian_base_locale: "en_GB.UTF-8"
+debian_base_unattended_upgrades: true
+debian_base_sshd_port: 22
+debian_base_sshd_password_auth: false
+debian_base_sshd_root_login: "no"
+debian_base_ntp_servers:
+  - "0.debian.pool.ntp.org"
+  - "1.debian.pool.ntp.org"
+debian_base_packages:
+  - curl
+  - git
+  - htop
+  - jq
+  - rsync
+  - sudo
+  - ufw
+  - unattended-upgrades

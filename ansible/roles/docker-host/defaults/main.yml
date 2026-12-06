@@ -1,0 +1,13 @@
+docker_host_edition: "ce"
+docker_host_compose: true
+docker_host_nvidia_toolkit: false
+
+docker_host_daemon_config:
+  log-driver: "json-file"
+  log-opts:
+    max-size: "10m"
+    max-file: "3"
+  storage-driver: "overlay2"
+  live-restore: true
+
+docker_host_prune_schedule: "weekly"

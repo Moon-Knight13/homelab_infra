@@ -1,0 +1,43 @@
+name: example-web-service
+description: Example service manifest — replace with your actual service
+category: platform
+runtime:
+  type: docker
+  image: ghcr.io/example/web-service:latest
+  gpu: false
+  privileged: false
+network:
+  vlan_role: mgmt
+  ports:
+    - port: 8080
+      proto: tcp
+      description: Web UI
+  vpn_routed: false
+  external_access: false
+  dns_name: example.home.lab
+host:
+  role: container-server
+  power_tier: always-on
+resources:
+  ram_mb: 256
+  storage_gb: 1
+dependencies: []
+backup:
+  scope: config-only
+  paths:
+    - /app/config
+  strategy: restic-volume
+health:
+  check: "http://:8080/health"
+  interval_seconds: 30
+  timeout_seconds: 10
+deploy:
+  method: watchtower
+  auto_update: true
+hardening:
+  read_only_rootfs: false
+  no_new_privileges: true
+  cap_drop:
+    - ALL
+  cap_add: []
+  wazuh_agent: false

@@ -1,0 +1,218 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Moon-Knight13/homelab_infra/schemas/service-manifest.schema.json",
+  "title": "Service Readiness Manifest",
+  "description": "FR25: every service enters the platform through a service-readiness manifest.",
+  "type": "object",
+  "required": ["name", "category", "runtime", "network", "backup", "health"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Service identifier (kebab-case)"
+    },
+    "description": {
+      "type": "string",
+      "description": "One-line purpose"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "platform",
+        "security",
+        "networking",
+        "media",
+        "ai-inference",
+        "home-automation",
+        "productivity",
+        "monitoring",
+        "backup",
+        "gaming"
+      ]
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["type", "image"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["docker", "bare-metal"]
+        },
+        "image": {
+          "type": "string",
+          "description": "Container image reference (digest-pinned in deployment overlay)"
+        },
+        "gpu": {
+          "type": "boolean",
+          "default": false,
+          "description": "Requires GPU passthrough via NVIDIA Container Toolkit"
+        },
+        "devices": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Host devices to pass through (e.g., /dev/dri, USB Zigbee coordinator)"
+        },
+        "privileged": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "required": ["vlan_role"],
+      "properties": {
+        "vlan_role": {
+          "type": "string",
+          "description": "VLAN role from network-policy (e.g., mgmt, trusted, iot, guest)"
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["port", "proto"],
+            "properties": {
+              "port": { "type": "integer" },
+              "proto": { "type": "string", "enum": ["tcp", "udp", "tcp+udp"] },
+              "description": { "type": "string" }
+            }
+          }
+        },
+        "vpn_routed": {
+          "type": "boolean",
+          "default": false,
+          "description": "Traffic routed through VPN container (Gluetun)"
+        },
+        "external_access": {
+          "type": "boolean",
+          "default": false,
+          "description": "Reachable via Cloudflare Tunnel when enabled"
+        },
+        "dns_name": {
+          "type": "string",
+          "description": "Local DNS name (resolved by AdGuard, proxied by Coolify)"
+        }
+      }
+    },
+    "host": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "description": "Host role from inventory (e.g., container-server, nas, ai-compute, game-server)"
+        },
+        "power_tier": {
+          "type": "string",
+          "enum": ["always-on", "on-demand"],
+          "description": "Whether host must be always-on for this service"
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "properties": {
+        "ram_mb": {
+          "type": "integer",
+          "description": "Estimated RAM usage in MB"
+        },
+        "cpu_shares": {
+          "type": "integer",
+          "description": "Relative CPU weight (default 1024)"
+        },
+        "gpu_vram_mb": {
+          "type": "integer",
+          "description": "Required GPU VRAM in MB (when gpu=true)"
+        },
+        "storage_gb": {
+          "type": "number",
+          "description": "Estimated persistent storage in GB"
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Other service manifest names this service depends on"
+    },
+    "backup": {
+      "type": "object",
+      "required": ["scope"],
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": ["none", "config-only", "data", "full"],
+          "description": "What to back up: none (stateless), config-only, data (user data), full (config+data+DB)"
+        },
+        "paths": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Container paths to include in backup"
+        },
+        "strategy": {
+          "type": "string",
+          "description": "Backup method (e.g., restic-volume, coolify-backup, database-dump)"
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "required": ["check"],
+      "properties": {
+        "check": {
+          "type": "string",
+          "description": "Health check method (e.g., http://:port/health, tcp://:port, exec command)"
+        },
+        "interval_seconds": {
+          "type": "integer",
+          "default": 30
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "default": 10
+        }
+      }
+    },
+    "deploy": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["coolify-git", "coolify-docker", "watchtower", "manual"],
+          "description": "How this service is deployed and updated"
+        },
+        "auto_update": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether Watchtower auto-updates this image"
+        }
+      }
+    },
+    "hardening": {
+      "type": "object",
+      "properties": {
+        "read_only_rootfs": {
+          "type": "boolean",
+          "default": false
+        },
+        "no_new_privileges": {
+          "type": "boolean",
+          "default": true
+        },
+        "cap_drop": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["ALL"]
+        },
+        "cap_add": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Only capabilities actually needed"
+        },
+        "wazuh_agent": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether Wazuh monitors this container's filesystem"
+        }
+      }
+    }
+  }
+}

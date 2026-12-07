@@ -199,8 +199,21 @@ If gh was already logged in without the Projects scope, add it with
 
 | Step | Command | Notes |
 |------|---------|-------|
-| Add `TEMPLATE_SYNC_TOKEN` secret | Fine-grained PAT: contents + pull requests + workflows write | Only needed when a template-sync PR changes `.github/workflows/` files; falls back to `GITHUB_TOKEN` otherwise |
+| Add `TEMPLATE_SYNC_TOKEN` secret | Fine-grained PAT: contents + pull requests + workflows write | **Opt-in with consequences** — see note below |
 | Install Ollama | See [Ollama docs](https://ollama.com) | Only needed for local model routing; `check-day0.sh` reports it as a non-blocking WARN when unreachable |
+
+> **`TEMPLATE_SYNC_TOKEN` security note.** This token carries `workflows: write`,
+> which means template-sync can push changes to your `.github/workflows/` files.
+> Without it, `GITHUB_TOKEN` handles sync and the GitHub platform blocks any
+> workflow-file changes (the preflight step in `template-sync.yml` detects this
+> and fails with instructions). **Adding the token is a trust decision**: you are
+> granting the template repo the ability to propose CI and workflow changes that
+> arrive as routine sync PRs. The `audit-sync-pr.sh` step will label and flag
+> these, but the merge decision is yours. If you do not need workflow-file sync
+> (most repos do not — the template rarely changes workflows), leave the secret
+> unconfigured and the preflight will block the rare sync that includes one,
+> which you can then apply manually. See [THREAT_MODEL.md](THREAT_MODEL.md)
+> finding A3.
 
 The manual bootstrap commands remain available as a fallback:
 `APPLY=true bash scripts/bootstrap-github-settings.sh` and
@@ -374,6 +387,49 @@ giving up anything it still wants.
 `template.conf` to that repo's own `.templatesyncignore` in the same PR,
 otherwise a later sync will reset the choices to the template's all-on
 defaults.
+
+## Host Maintenance
+
+### Docker Disk Cleanup
+
+Dev containers quietly accumulate Docker disk usage on the host: build cache
+from repeated rebuilds, exited `vsc-*` containers, stale tagged `vsc-*` images
+(which `docker image prune` never removes), and unbounded container logs. On a
+real dev host this was measured at ~110 GB.
+
+The template ships a conservative monthly prune in `scripts/host/`:
+
+| File | Purpose |
+|------|---------|
+| `docker-monthly-prune.sh` | Prune script — exited containers >7d, dangling images, stale `vsc-*` images >30d, build cache >7d. Never touches volumes, running containers, or images in use. |
+| `docker-prune.service` | systemd user service unit |
+| `docker-prune.timer` | systemd user timer — monthly, `Persistent=true` (catches up after missed runs) |
+| `install-docker-prune.sh` | One-time installer: copies script + units, enables timer |
+
+**Install (run on the host, not inside a container):**
+
+```bash
+bash scripts/host/install-docker-prune.sh
+```
+
+**Manual run:**
+
+```bash
+~/.local/bin/docker-monthly-prune.sh
+```
+
+**Recommended: global log rotation.** Add to `/etc/docker/daemon.json` (requires
+root and a daemon restart) to cap container log files at 30 MB per container:
+
+```json
+{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "3"
+  }
+}
+```
 
 ## BMAD Workflow
 
@@ -574,6 +630,14 @@ What syncs and what doesn't:
 > by exactly this route, which is why `CLAUDE.md` now carries a warning against
 > putting project-specific content in it. Tracked as finding A3 in
 > [THREAT_MODEL.md](THREAT_MODEL.md).
+>
+> **Mitigation:** The sync workflow runs `scripts/audit-sync-pr.sh` after each
+> sync. When the PR touches security-relevant paths (`.claude/settings.json`,
+> hooks, `.devcontainer/`, workflows, semgrep/gitleaks configs, `CLAUDE.md`), the
+> script adds a `security-review-required` label and posts a structured review
+> comment listing every security-critical file and a checklist. This breaks the
+> rubber-stamp pattern — a red-labeled PR with a security audit comment looks
+> different from a routine docs bump.
 
 The sync merges with `-X theirs`: when you and the template edited the **same
 lines** of a synced file, the sync PR arrives with the **template's version —
@@ -672,7 +736,7 @@ that needs syncing at all.
 - CI missing script failure: add matching scripts under `scripts/ci` for detected stack.
 - Gitleaks false positive on a test file: add the file path to the rule's `paths` allowlist in `.gitleaks.toml`.
 - Semgrep PII false positive: add the file pattern to the rule's `paths.exclude` list in `.semgrep.yml`.
-- template-sync push rejected with `refusing to allow a GitHub App to create or update workflow '.github/workflows/…' without 'workflows' permission`: the sync includes workflow-file changes and the run used the default `GITHUB_TOKEN`, which can never push those (platform restriction — no `permissions:` entry or repo setting fixes it; beware that `workflows:` is not a valid `permissions:` key and adding it invalidates the workflow file). Add the `TEMPLATE_SYNC_TOKEN` fine-grained PAT secret (Contents, Pull requests, Workflows — read and write) and re-run; see [Template Updates](#template-updates-downstream-sync).
+- template-sync push rejected with `refusing to allow a GitHub App to create or update workflow '.github/workflows/…' without 'workflows' permission`: the sync includes workflow-file changes and the run used the default `GITHUB_TOKEN`, which can never push those (platform restriction — no `permissions:` entry or repo setting fixes it; beware that `workflows:` is not a valid `permissions:` key and adding it invalidates the workflow file). Before adding `TEMPLATE_SYNC_TOKEN`, read the security note in [Optional setup](#optional) — the token grants `workflows: write`, which is a trust decision. If this is a one-off workflow change, consider applying it manually instead. See [Template Updates](#template-updates-downstream-sync).
 
 ## FAQ
 

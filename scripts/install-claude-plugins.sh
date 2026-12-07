@@ -17,9 +17,8 @@ plugins=(
 # is idempotent (no-op if already on disk), and `update` refreshes the cache so
 # newly published plugins resolve. Without this, `plugin install <x>@claude-plugins-official`
 # fails with "not found in marketplace 'claude-plugins-official'".
-MARKETPLACE_REF="${MARKETPLACE_REF:-anthropics/claude-plugins-official@0fbfda5a91f4adc311daca25acc99132f40f0b6e}"
 echo "Registering marketplace claude-plugins-official..."
-claude plugin marketplace add "$MARKETPLACE_REF"
+claude plugin marketplace add anthropics/claude-plugins-official
 claude plugin marketplace update claude-plugins-official
 
 installed=$(claude plugin list 2>/dev/null || echo "")

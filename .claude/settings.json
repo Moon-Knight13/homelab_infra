@@ -12,6 +12,8 @@
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",
       "Read(~/.kube/**)",
+      "Read(.env)",
+      "Read(.env.*)",
       "Read(**/*.pem)",
       "Read(**/*.key)",
       "Read(**/*.p12)",
@@ -21,18 +23,8 @@
       "Edit(~/.claude/**)",
       "Edit(~/.config/gh/**)",
       "Edit(~/.ssh/**)",
-      "Read(.env)",
-      "Read(.env.local)",
-      "Read(.env.production)",
-      "Read(.env.development)",
-      "Read(.env.staging)",
-      "Read(.env.test)",
       "Edit(.env)",
-      "Edit(.env.local)",
-      "Edit(.env.production)",
-      "Edit(.env.development)",
-      "Edit(.env.staging)",
-      "Edit(.env.test)"
+      "Edit(.env.*)"
     ],
 
     "_no_bash_denies_note": "No Bash deny rules here on purpose. The permissions docs warn that patterns constraining command arguments are fragile — Bash(curl http://github.com/ *) misses -X before the URL, https, -L redirects, variable indirection and extra spaces. A deny list that looks protective but is trivially bypassed is exactly the false assurance this template is trying to stop shipping. Network egress is enforced at the firewall (.devcontainer/init-firewall.sh), which cannot be argued around."

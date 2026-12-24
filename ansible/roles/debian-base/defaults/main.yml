@@ -1,9 +1,6 @@
 debian_base_timezone: "Europe/London"
 debian_base_locale: "en_GB.UTF-8"
 debian_base_unattended_upgrades: true
-debian_base_sshd_port: 22
-debian_base_sshd_password_auth: false
-debian_base_sshd_root_login: "no"
 debian_base_ntp_servers:
   - "0.debian.pool.ntp.org"
   - "1.debian.pool.ntp.org"
@@ -16,3 +13,52 @@ debian_base_packages:
   - sudo
   - ufw
   - unattended-upgrades
+
+# --- SSH hardening ---
+sshd_port: 22
+sshd_address_family: "any"
+sshd_listen_address: "0.0.0.0"
+
+sshd_permit_root_login: "no"
+sshd_password_auth: false
+sshd_pubkey_auth: true
+sshd_authentication_methods: "publickey"
+sshd_max_auth_tries: 3
+sshd_max_sessions: 3
+sshd_login_grace_time: 30
+
+sshd_kex_algorithms:
+  - "sntrup761x25519-sha512@openssh.com"
+  - "curve25519-sha256"
+  - "curve25519-sha256@libssh.org"
+
+sshd_ciphers:
+  - "chacha20-poly1305@openssh.com"
+  - "aes256-gcm@openssh.com"
+  - "aes128-gcm@openssh.com"
+
+sshd_macs:
+  - "hmac-sha2-512-etm@openssh.com"
+  - "hmac-sha2-256-etm@openssh.com"
+
+sshd_host_key_algorithms:
+  - "ssh-ed25519"
+  - "rsa-sha2-512"
+  - "rsa-sha2-256"
+
+sshd_host_keys:
+  - "/etc/ssh/ssh_host_ed25519_key"
+  - "/etc/ssh/ssh_host_rsa_key"
+
+sshd_allow_users: []
+sshd_allow_groups: []
+
+sshd_allow_tcp_forwarding: false
+sshd_allow_agent_forwarding: false
+sshd_x11_forwarding: false
+sshd_allow_stream_local_forwarding: false
+sshd_permit_tunnel: false
+
+sshd_client_alive_interval: 300
+sshd_client_alive_count_max: 2
+sshd_log_level: "VERBOSE"

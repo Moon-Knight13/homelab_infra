@@ -1,0 +1,36 @@
+---
+- name: Create Gatus data directory
+  ansible.builtin.file:
+    path: "{{ gatus_data_dir }}"
+    state: directory
+    owner: "{{ gatus_user.split(':')[0] }}"
+    group: "{{ gatus_user.split(':')[1] }}"
+    mode: "0750"
+
+- name: Deploy Gatus docker-compose.yml
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ gatus_data_dir }}/docker-compose.yml"
+    mode: "0640"
+  notify: restart gatus
+
+- name: Deploy Gatus config
+  ansible.builtin.template:
+    src: gatus-config.yml.j2
+    dest: "{{ gatus_data_dir }}/config.yml"
+    owner: "{{ gatus_user.split(':')[0] }}"
+    group: "{{ gatus_user.split(':')[1] }}"
+    mode: "0640"
+  notify: restart gatus
+
+- name: Validate docker-compose config
+  ansible.builtin.command:
+    cmd: docker compose config --quiet
+    chdir: "{{ gatus_data_dir }}"
+  changed_when: false
+  check_mode: false
+
+- name: Start Gatus
+  community.docker.docker_compose_v2:
+    project_src: "{{ gatus_data_dir }}"
+    state: present

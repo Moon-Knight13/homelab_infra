@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Host drift detection audit
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 {{ audit_output_dir }}/audit.py
+Nice=19
+IOSchedulingClass=idle

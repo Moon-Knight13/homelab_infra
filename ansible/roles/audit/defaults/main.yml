@@ -1,0 +1,32 @@
+audit_output_dir: "/var/log/audit"
+audit_output_file: "host-audit.json"
+audit_schedule: "*-*-* 04:00:00"
+
+# --- Expected listening ports ---
+# Operator fills in overlay per host. Format: list of {port, proto, process}
+# Example:
+#   audit_expected_ports:
+#     - { port: 22, proto: "tcp", process: "sshd" }
+#     - { port: 8080, proto: "tcp", process: "gatus" }
+audit_expected_ports: []
+
+# --- Expected user accounts ---
+# System accounts managed by Ansible. UID < 1000 excluded automatically.
+# Operator adds accounts in overlay.
+audit_expected_users: []
+
+# --- SSH hardened baseline ---
+# These must match what debian-base deploys. Override if host diverges.
+audit_sshd_expected:
+  permitrootlogin: "no"
+  passwordauthentication: "no"
+  pubkeyauthentication: "yes"
+  x11forwarding: "no"
+  allowtcpforwarding: "no"
+  allowagentforwarding: "no"
+  maxauthtries: "3"
+  logingracetime: "30"
+
+# --- Disk thresholds ---
+audit_disk_warn_percent: 80
+audit_disk_fail_percent: 90

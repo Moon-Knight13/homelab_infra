@@ -1,0 +1,8 @@
+galaxy_info:
+  role_name: audit
+  description: Drift detection audit framework — Python script validates live host state against Ansible-declared config
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies: []

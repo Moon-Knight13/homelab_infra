@@ -1,0 +1,52 @@
+---
+- name: Create audit output directory
+  ansible.builtin.file:
+    path: "{{ audit_output_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Deploy audit script
+  ansible.builtin.template:
+    src: audit.py.j2
+    dest: "{{ audit_output_dir }}/audit.py"
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Deploy systemd service unit
+  ansible.builtin.template:
+    src: host-audit.service.j2
+    dest: /etc/systemd/system/host-audit.service
+    mode: "0644"
+  notify:
+    - reload systemd
+
+- name: Deploy systemd timer unit
+  ansible.builtin.template:
+    src: host-audit.timer.j2
+    dest: /etc/systemd/system/host-audit.timer
+    mode: "0644"
+  notify:
+    - reload systemd
+    - restart audit timer
+
+- name: Enable audit timer
+  ansible.builtin.systemd:
+    name: host-audit.timer
+    enabled: true
+    state: started
+
+- name: Run initial audit
+  ansible.builtin.command:
+    cmd: python3 {{ audit_output_dir }}/audit.py
+  register: initial_audit
+  changed_when: false
+  failed_when: initial_audit.rc == 2
+  ignore_errors: true
+
+- name: Report initial audit result
+  ansible.builtin.debug:
+    msg: "Audit result: {{ initial_audit.stdout | from_json | json_query('overall') | default('unknown') }} — see {{ audit_output_dir }}/{{ audit_output_file }}"
+  when: initial_audit is defined

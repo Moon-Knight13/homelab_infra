@@ -30,6 +30,18 @@
     validate: "sshd -t -f %s"
   notify: restart sshd
 
+- name: Ignore lid switch (servers in laptop chassis)
+  ansible.builtin.copy:
+    content: |
+      [Login]
+      HandleLidSwitch=ignore
+      HandleLidSwitchExternalPower=ignore
+      HandleLidSwitchDocked=ignore
+    dest: /etc/systemd/logind.conf.d/lid-ignore.conf
+    mode: "0644"
+  notify: restart logind
+  when: debian_base_ignore_lid | default(false)
+
 - name: Enable UFW with deny-by-default
   community.general.ufw:
     state: enabled

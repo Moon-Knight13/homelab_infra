@@ -3,3 +3,8 @@
   ansible.builtin.service:
     name: sshd
     state: restarted
+
+- name: restart logind
+  ansible.builtin.service:
+    name: systemd-logind
+    state: restarted

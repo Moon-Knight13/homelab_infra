@@ -25,7 +25,7 @@ segmentation with phased additions. Multiple hosts with role-based allocation
 
 ## Two-repo model
 
-This repo (public pattern) and `Moon-Knight13/homelab_planning` (private overlay)
+This repo (public pattern) and `Moon-Knight13/homelab_planning` (private overlay) <!-- leak-scan:allow -->
 are a coupled pair. Before making any claim about what exists or what's been built,
 check BOTH repos: `git log --oneline -10` and read implementation directories
 (`ansible/roles/`, `manifests/`, `schemas/`). Planning docs go stale within

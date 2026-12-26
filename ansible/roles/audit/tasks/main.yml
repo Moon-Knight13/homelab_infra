@@ -43,10 +43,9 @@
     cmd: python3 {{ audit_output_dir }}/audit.py
   register: initial_audit
   changed_when: false
-  failed_when: initial_audit.rc == 2
-  ignore_errors: true
+  failed_when: initial_audit.rc > 2
 
 - name: Report initial audit result
   ansible.builtin.debug:
-    msg: "Audit result: {{ initial_audit.stdout | from_json | json_query('overall') | default('unknown') }} — see {{ audit_output_dir }}/{{ audit_output_file }}"
+    msg: "Audit result: {{ (initial_audit.stdout | from_json).overall | default('unknown') }} — see {{ audit_output_dir }}/{{ audit_output_file }}"
   when: initial_audit is defined

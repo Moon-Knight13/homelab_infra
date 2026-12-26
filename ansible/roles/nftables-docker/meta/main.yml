@@ -1,0 +1,8 @@
+galaxy_info:
+  role_name: nftables-docker
+  description: nftables rules to restrict Docker container port access beyond published ports — defense-in-depth layer
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies: []

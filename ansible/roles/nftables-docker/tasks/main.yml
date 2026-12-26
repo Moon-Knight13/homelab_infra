@@ -1,0 +1,52 @@
+---
+- name: Install nftables
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: Ensure nftables config directory exists
+  ansible.builtin.file:
+    path: "{{ nftables_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Deploy Docker filter nftables rules
+  ansible.builtin.template:
+    src: docker-filter.nft.j2
+    dest: "{{ nftables_config_dir }}/{{ nftables_config_file }}"
+    owner: root
+    group: root
+    mode: "0640"
+    validate: "nft -c -f %s"
+  notify:
+    - validate nftables config
+    - reload nftables
+  when: nftables_docker_enabled
+
+- name: Include Docker filter in main nftables config
+  ansible.builtin.lineinfile:
+    path: /etc/nftables.conf
+    line: 'include "{{ nftables_config_dir }}/{{ nftables_config_file }}"'
+    insertafter: EOF
+    create: false
+  notify:
+    - validate nftables config
+    - reload nftables
+  when: nftables_docker_enabled
+
+- name: Enable nftables service
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: started
+  when: nftables_docker_enabled
+
+- name: Remove Docker filter when disabled
+  ansible.builtin.file:
+    path: "{{ nftables_config_dir }}/{{ nftables_config_file }}"
+    state: absent
+  notify:
+    - reload nftables
+  when: not nftables_docker_enabled

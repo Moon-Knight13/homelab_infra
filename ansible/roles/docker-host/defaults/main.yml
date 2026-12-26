@@ -11,3 +11,5 @@ docker_host_daemon_config:
   live-restore: true
 
 docker_host_prune_schedule: "weekly"
+
+docker_host_deploy_user: "deploy"

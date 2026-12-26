@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+# {{ ansible_managed }}
+# Host drift detection audit script.
+# Compares live system state against Ansible-declared expected config.
+# Output: JSON to {{ audit_output_dir }}/{{ audit_output_file }}
+# Exit: 0=pass, 1=warn, 2=fail
+
+import json
+import os
+import pwd
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+OUTPUT_DIR = "{{ audit_output_dir }}"
+OUTPUT_FILE = os.path.join(OUTPUT_DIR, "{{ audit_output_file }}")
+
+# Expected state baked in at deploy time by Ansible template
+EXPECTED_PORTS = {{ audit_expected_ports | to_json }}
+EXPECTED_USERS = {{ audit_expected_users | to_json }}
+EXPECTED_SSHD = {{ audit_sshd_expected | to_json }}
+DISK_WARN = {{ audit_disk_warn_percent }}
+DISK_FAIL = {{ audit_disk_fail_percent }}
+
+
+def run(cmd):
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    return result.stdout.strip(), result.returncode
+
+
+def check_listening_ports():
+    """Compare listening ports against expected set."""
+    out, rc = run(["ss", "-tlnp"])
+    if rc != 0:
+        return {"name": "listening_ports", "status": "fail",
+                "detail": "ss command failed"}
+
+    actual_ports = set()
+    for line in out.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 4:
+            continue
+        addr = parts[3]
+        port_str = addr.rsplit(":", 1)[-1]
+        try:
+            actual_ports.add(int(port_str))
+        except ValueError:
+            continue
+
+    expected_set = {p["port"] for p in EXPECTED_PORTS}
+    missing = expected_set - actual_ports
+    unexpected = actual_ports - expected_set
+
+    if missing:
+        return {"name": "listening_ports", "status": "fail",
+                "detail": f"missing: {sorted(missing)}, unexpected: {sorted(unexpected)}"}
+    if unexpected:
+        return {"name": "listening_ports", "status": "warn",
+                "detail": f"unexpected ports: {sorted(unexpected)}"}
+    return {"name": "listening_ports", "status": "pass",
+            "detail": f"{len(expected_set)} expected ports all listening"}
+
+
+def check_firewall():
+    """Verify UFW is active with default deny."""
+    out, rc = run(["ufw", "status", "verbose"])
+    if rc != 0:
+        return {"name": "firewall", "status": "fail",
+                "detail": "ufw command failed"}
+
+    active = "Status: active" in out
+    deny_in = "Default: deny (incoming)" in out
+
+    if not active:
+        return {"name": "firewall", "status": "fail",
+                "detail": "UFW not active"}
+    if not deny_in:
+        return {"name": "firewall", "status": "fail",
+                "detail": "UFW default incoming not deny"}
+    return {"name": "firewall", "status": "pass",
+            "detail": "UFW active, default deny incoming"}
+
+
+def check_sshd_config():
+    """Compare effective sshd config against hardened baseline."""
+    out, rc = run(["sshd", "-T"])
+    if rc != 0:
+        return {"name": "sshd_config", "status": "fail",
+                "detail": "sshd -T failed"}
+
+    effective = {}
+    for line in out.splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2:
+            effective[parts[0].lower()] = parts[1].lower()
+
+    drift = []
+    for key, expected_val in EXPECTED_SSHD.items():
+        actual = effective.get(key.lower(), "")
+        if actual != expected_val.lower():
+            drift.append(f"{key}: expected={expected_val}, actual={actual or 'unset'}")
+
+    if drift:
+        return {"name": "sshd_config", "status": "fail",
+                "detail": f"drift in {len(drift)} settings: {'; '.join(drift)}"}
+    return {"name": "sshd_config", "status": "pass",
+            "detail": f"{len(EXPECTED_SSHD)} SSH settings match hardened baseline"}
+
+
+def check_user_accounts():
+    """Verify login accounts match Ansible-managed set."""
+    actual_users = []
+    for entry in pwd.getpwall():
+        if entry.pw_uid >= 1000 and entry.pw_shell not in ("/usr/sbin/nologin", "/bin/false"):
+            actual_users.append(entry.pw_name)
+
+    expected_set = set(EXPECTED_USERS)
+    actual_set = set(actual_users)
+    extra = actual_set - expected_set
+    missing = expected_set - actual_set
+
+    if missing:
+        return {"name": "user_accounts", "status": "fail",
+                "detail": f"missing: {sorted(missing)}, extra: {sorted(extra)}"}
+    if extra:
+        return {"name": "user_accounts", "status": "warn",
+                "detail": f"extra accounts: {sorted(extra)}"}
+    return {"name": "user_accounts", "status": "pass",
+            "detail": f"{len(expected_set)} expected accounts present, no extras"}
+
+
+def check_disk_usage():
+    """Flag filesystems above warn/fail thresholds."""
+    out, rc = run(["df", "--output=target,pcent", "-x", "tmpfs", "-x", "devtmpfs", "-x", "overlay"])
+    if rc != 0:
+        return {"name": "disk_usage", "status": "fail",
+                "detail": "df command failed"}
+
+    warnings = []
+    failures = []
+    for line in out.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        mount = parts[0]
+        try:
+            pct = int(parts[1].rstrip("%"))
+        except ValueError:
+            continue
+        if pct >= DISK_FAIL:
+            failures.append(f"{mount}={pct}%")
+        elif pct >= DISK_WARN:
+            warnings.append(f"{mount}={pct}%")
+
+    if failures:
+        return {"name": "disk_usage", "status": "fail",
+                "detail": f"critical: {', '.join(failures)}"}
+    if warnings:
+        return {"name": "disk_usage", "status": "warn",
+                "detail": f"high: {', '.join(warnings)}"}
+    return {"name": "disk_usage", "status": "pass",
+            "detail": f"all filesystems below {DISK_WARN}%"}
+
+
+def main():
+    checks = [
+        check_listening_ports,
+        check_firewall,
+        check_sshd_config,
+        check_user_accounts,
+        check_disk_usage,
+    ]
+
+    results = []
+    worst = "pass"
+    for fn in checks:
+        try:
+            result = fn()
+        except Exception as e:
+            result = {"name": fn.__name__.replace("check_", ""),
+                      "status": "fail", "detail": str(e)}
+        result["timestamp"] = datetime.now(timezone.utc).isoformat()
+        results.append(result)
+        if result["status"] == "fail":
+            worst = "fail"
+        elif result["status"] == "warn" and worst == "pass":
+            worst = "warn"
+
+    report = {
+        "hostname": os.uname().nodename,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "overall": worst,
+        "checks": results,
+    }
+
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    with open(OUTPUT_FILE, "w") as f:
+        json.dump(report, f, indent=2)
+
+    print(json.dumps(report, indent=2))
+
+    exit_codes = {"pass": 0, "warn": 1, "fail": 2}
+    sys.exit(exit_codes.get(worst, 2))
+
+
+if __name__ == "__main__":
+    main()

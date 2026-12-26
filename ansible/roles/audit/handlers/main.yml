@@ -1,0 +1,10 @@
+---
+- name: reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: restart audit timer
+  ansible.builtin.systemd:
+    name: host-audit.timer
+    state: restarted
+    enabled: true

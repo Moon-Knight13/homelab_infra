@@ -19,7 +19,7 @@
 
 - name: Run Coolify installer
   ansible.builtin.command:
-    cmd: /bin/bash /tmp/coolify-install.sh -f
+    cmd: /bin/bash /tmp/coolify-install.sh
   environment:
     COOLIFY_APP_PORT: "{{ coolify_port_http }}"
   when: not coolify_installed.stat.exists

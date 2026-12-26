@@ -1,0 +1,40 @@
+---
+# Site playbook — converges hosts to their declared roles.
+# Roles are generic engines (AD-1); host-specific config comes from inventory.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/site.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/site.yml --limit legion
+#   ansible-playbook -i <inventory> ansible/playbooks/site.yml --check --diff
+
+- name: Base hardening — all hosts
+  hosts: all
+  become: true
+  roles:
+    - debian-base
+
+- name: Docker hosts — server, ai_compute, game_server
+  hosts: server:ai_compute:game_server
+  become: true
+  roles:
+    - docker-host
+    - nftables-docker
+
+- name: Coolify PaaS — server only
+  hosts: server
+  become: true
+  roles:
+    - role: coolify
+      when: coolify_enabled | default(false)
+
+- name: Network validation
+  hosts: server
+  become: true
+  roles:
+    - unifi-network
+
+- name: Monitoring
+  hosts: all
+  become: true
+  roles:
+    - gatus

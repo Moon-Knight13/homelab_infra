@@ -1,0 +1,62 @@
+# {{ ansible_managed }}
+# Full templated sshd_config — managed by debian-base Ansible role.
+# Manual edits will be overwritten on next converge.
+
+# --- Network ---
+Port {{ sshd_port }}
+AddressFamily {{ sshd_address_family }}
+ListenAddress {{ sshd_listen_address }}
+
+# --- Key exchange and ciphers ---
+KexAlgorithms {{ sshd_kex_algorithms | join(',') }}
+Ciphers {{ sshd_ciphers | join(',') }}
+MACs {{ sshd_macs | join(',') }}
+HostKeyAlgorithms {{ sshd_host_key_algorithms | join(',') }}
+
+# --- Host keys ---
+{% for key in sshd_host_keys %}
+HostKey {{ key }}
+{% endfor %}
+
+# --- Authentication ---
+PermitRootLogin {{ sshd_permit_root_login }}
+MaxAuthTries {{ sshd_max_auth_tries }}
+MaxSessions {{ sshd_max_sessions }}
+LoginGraceTime {{ sshd_login_grace_time }}
+
+PubkeyAuthentication {{ sshd_pubkey_auth | ternary('yes', 'no') }}
+PasswordAuthentication {{ sshd_password_auth | ternary('yes', 'no') }}
+PermitEmptyPasswords no
+ChallengeResponseAuthentication no
+KbdInteractiveAuthentication no
+
+AuthenticationMethods {{ sshd_authentication_methods }}
+
+{% if sshd_allow_users | length > 0 %}
+AllowUsers {{ sshd_allow_users | join(' ') }}
+{% endif %}
+{% if sshd_allow_groups | length > 0 %}
+AllowGroups {{ sshd_allow_groups | join(' ') }}
+{% endif %}
+
+# --- Forwarding ---
+AllowTcpForwarding {{ sshd_allow_tcp_forwarding | ternary('yes', 'no') }}
+AllowAgentForwarding {{ sshd_allow_agent_forwarding | ternary('yes', 'no') }}
+X11Forwarding {{ sshd_x11_forwarding | ternary('yes', 'no') }}
+AllowStreamLocalForwarding {{ sshd_allow_stream_local_forwarding | ternary('yes', 'no') }}
+PermitTunnel {{ sshd_permit_tunnel | ternary('yes', 'no') }}
+GatewayPorts no
+
+# --- Session ---
+ClientAliveInterval {{ sshd_client_alive_interval }}
+ClientAliveCountMax {{ sshd_client_alive_count_max }}
+UsePAM yes
+PrintMotd no
+AcceptEnv LANG LC_*
+
+# --- Logging ---
+SyslogFacility AUTH
+LogLevel {{ sshd_log_level }}
+
+# --- Subsystems ---
+Subsystem sftp /usr/lib/openssh/sftp-server

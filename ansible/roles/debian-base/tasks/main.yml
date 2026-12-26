@@ -20,18 +20,14 @@
     mode: "0644"
   when: debian_base_unattended_upgrades
 
-- name: Harden SSH — disable password auth
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: "^#?PasswordAuthentication"
-    line: "PasswordAuthentication {{ 'yes' if debian_base_sshd_password_auth else 'no' }}"
-  notify: restart sshd
-
-- name: Harden SSH — disable root login
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: "^#?PermitRootLogin"
-    line: "PermitRootLogin {{ debian_base_sshd_root_login }}"
+- name: Deploy hardened sshd_config
+  ansible.builtin.template:
+    src: sshd_config.j2
+    dest: /etc/ssh/sshd_config
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "sshd -t -f %s"
   notify: restart sshd
 
 - name: Enable UFW with deny-by-default
@@ -42,5 +38,5 @@
 - name: Allow SSH through UFW
   community.general.ufw:
     rule: allow
-    port: "{{ debian_base_sshd_port }}"
+    port: "{{ sshd_port }}"
     proto: tcp

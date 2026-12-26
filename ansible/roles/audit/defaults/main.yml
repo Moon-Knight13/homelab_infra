@@ -30,3 +30,25 @@ audit_sshd_expected:
 # --- Disk thresholds ---
 audit_disk_warn_percent: 80
 audit_disk_fail_percent: 90
+
+# --- Container security audit ---
+# Enable Docker container hardening checks
+audit_container_enabled: true
+
+# Expected containers — operator fills from service manifests in overlay.
+# Format: list of {name, read_only_rootfs, privileged, run_as_root, cap_drop, docker_socket}
+# Example:
+#   audit_expected_containers:
+#     - name: "gatus"
+#       read_only_rootfs: true
+#       privileged: false
+#       run_as_root: false
+#       cap_drop: ["ALL"]
+#       docker_socket: false
+#     - name: "coolify"
+#       read_only_rootfs: false
+#       privileged: false
+#       run_as_root: true
+#       cap_drop: []
+#       docker_socket: true
+audit_expected_containers: []

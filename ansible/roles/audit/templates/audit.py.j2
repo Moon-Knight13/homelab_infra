@@ -21,6 +21,8 @@ EXPECTED_USERS = {{ audit_expected_users | to_json }}
 EXPECTED_SSHD = {{ audit_sshd_expected | to_json }}
 DISK_WARN = {{ audit_disk_warn_percent }}
 DISK_FAIL = {{ audit_disk_fail_percent }}
+CONTAINER_AUDIT_ENABLED = {{ audit_container_enabled | to_json }}
+EXPECTED_CONTAINERS = {{ audit_expected_containers | to_json }}
 
 
 def run(cmd):
@@ -162,6 +164,80 @@ def check_disk_usage():
             "detail": f"all filesystems below {DISK_WARN}%"}
 
 
+def check_containers():
+    """Audit running Docker containers against expected hardening spec."""
+    if not CONTAINER_AUDIT_ENABLED or not EXPECTED_CONTAINERS:
+        return {"name": "containers", "status": "pass",
+                "detail": "container audit disabled or no expected containers defined"}
+
+    out, rc = run(["docker", "ps", "--format", "{% raw %}{{.Names}}{% endraw %}", "--no-trunc"])
+    if rc != 0:
+        return {"name": "containers", "status": "fail",
+                "detail": "docker ps failed — is Docker running?"}
+
+    running = set(out.splitlines()) if out else set()
+    expected_names = {c["name"] for c in EXPECTED_CONTAINERS}
+    missing = expected_names - running
+    unexpected = running - expected_names
+
+    findings = []
+    if missing:
+        findings.append(f"missing containers: {sorted(missing)}")
+    if unexpected:
+        findings.append(f"unexpected containers: {sorted(unexpected)}")
+
+    for spec in EXPECTED_CONTAINERS:
+        name = spec["name"]
+        if name not in running:
+            continue
+
+        inspect_out, irc = run(["docker", "inspect", "--format",
+            "{% raw %}{{.HostConfig.Privileged}}|{{.HostConfig.ReadonlyRootfs}}|{{.Config.User}}|{{json .HostConfig.CapDrop}}|{{range .Mounts}}{{.Source}}:{{end}}{% endraw %}",
+            name])
+        if irc != 0:
+            findings.append(f"{name}: inspect failed")
+            continue
+
+        parts = inspect_out.split("|", 4)
+        if len(parts) < 5:
+            findings.append(f"{name}: unexpected inspect output")
+            continue
+
+        is_privileged = parts[0].lower() == "true"
+        is_readonly = parts[1].lower() == "true"
+        user = parts[2]
+        cap_drop_raw = parts[3]
+        mounts = parts[4]
+
+        if spec.get("privileged") is False and is_privileged:
+            findings.append(f"{name}: running privileged (expected non-privileged)")
+
+        if spec.get("read_only_rootfs") is True and not is_readonly:
+            findings.append(f"{name}: rootfs not read-only (expected read-only)")
+
+        if spec.get("run_as_root") is False and (not user or user == "0" or user == "root"):
+            findings.append(f"{name}: running as root (expected non-root)")
+
+        if spec.get("docker_socket") is False and "/var/run/docker.sock:" in mounts:
+            findings.append(f"{name}: Docker socket mounted (not expected)")
+
+        expected_caps = [c.upper() for c in spec.get("cap_drop", [])]
+        if expected_caps:
+            try:
+                actual_caps = [c.upper() for c in json.loads(cap_drop_raw)] if cap_drop_raw != "null" else []
+            except (json.JSONDecodeError, TypeError):
+                actual_caps = []
+            missing_caps = set(expected_caps) - set(actual_caps)
+            if missing_caps:
+                findings.append(f"{name}: missing cap_drop: {sorted(missing_caps)}")
+
+    if findings:
+        return {"name": "containers", "status": "fail",
+                "detail": "; ".join(findings)}
+    return {"name": "containers", "status": "pass",
+            "detail": f"{len(EXPECTED_CONTAINERS)} containers match hardening spec"}
+
+
 def main():
     checks = [
         check_listening_ports,
@@ -169,6 +245,7 @@ def main():
         check_sshd_config,
         check_user_accounts,
         check_disk_usage,
+        check_containers,
     ]
 
     results = []

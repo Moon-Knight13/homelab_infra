@@ -14,12 +14,12 @@ nftables_docker_allowed_ports: []
 # Trusted source networks allowed to reach Docker containers.
 # Default: RFC1918 ranges. Restrict further in overlay.
 nftables_docker_trusted_sources:
-  - "10.0.0.0/8"
-  - "172.16.0.0/12"
-  - "192.168.0.0/16"
+  - "10.0.0.0/8"  # leak-scan:allow
+  - "172.16.0.0/12"  # leak-scan:allow
+  - "192.168.0.0/16"  # leak-scan:allow
 
 # Docker bridge network CIDR for inter-container traffic
-nftables_docker_bridge_cidr: "172.17.0.0/16"
+nftables_docker_bridge_cidr: "172.17.0.0/16"  # leak-scan:allow
 
 # Allow containers to reach the internet (outbound)
 nftables_docker_allow_egress: true

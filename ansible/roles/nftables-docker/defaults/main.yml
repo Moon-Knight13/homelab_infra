@@ -1,0 +1,30 @@
+nftables_docker_enabled: true
+nftables_config_dir: "/etc/nftables.d"
+nftables_config_file: "docker-filter.nft"
+
+# Allowed published ports — operator fills from service manifests in overlay.
+# Format: list of {port, proto, comment}
+# Example:
+#   nftables_docker_allowed_ports:
+#     - { port: 8080, proto: "tcp", comment: "Gatus dashboard" }
+#     - { port: 443, proto: "tcp", comment: "Coolify reverse proxy" }
+#     - { port: 80, proto: "tcp", comment: "Coolify HTTP redirect" }
+nftables_docker_allowed_ports: []
+
+# Trusted source networks allowed to reach Docker containers.
+# Default: RFC1918 ranges. Restrict further in overlay.
+nftables_docker_trusted_sources:
+  - "10.0.0.0/8"  # leak-scan:allow
+  - "172.16.0.0/12"  # leak-scan:allow
+  - "192.168.0.0/16"  # leak-scan:allow
+
+# Docker bridge network CIDR for inter-container traffic
+nftables_docker_bridge_cidr: "172.17.0.0/16"  # leak-scan:allow
+
+# Allow containers to reach the internet (outbound)
+nftables_docker_allow_egress: true
+
+# Log dropped packets (rate-limited)
+nftables_docker_log_drops: true
+nftables_docker_log_prefix: "nft-docker-drop: "
+nftables_docker_log_rate: "5/minute"

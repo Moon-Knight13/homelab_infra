@@ -1,0 +1,41 @@
+# {{ ansible_managed }}
+# nftables rules for Docker container port filtering.
+# Inserted into DOCKER-USER equivalent via inet filter forward chain.
+# Only explicitly allowed ports are reachable from outside the Docker bridge.
+
+table inet docker_filter {
+    chain forward {
+        type filter hook forward priority -1; policy accept;
+
+        # Allow established/related traffic
+        ct state established,related accept
+
+        # Allow inter-container traffic on Docker bridge
+        iifname "docker0" oifname "docker0" accept
+        iifname "br-*" oifname "br-*" accept
+
+        # Allow container-to-host (for DNS, metadata, etc.)
+        oifname "lo" accept
+
+{% if nftables_docker_allow_egress %}
+        # Allow container egress (outbound internet)
+        iifname { "docker0", "br-*" } oifname != "docker0" ct state new accept
+{% endif %}
+
+        # Allow explicitly published ports from trusted sources
+{% for rule in nftables_docker_allowed_ports %}
+        # {{ rule.comment | default('') }}
+{% for src in nftables_docker_trusted_sources %}
+        ip saddr {{ src }} {{ rule.proto }} dport {{ rule.port }} accept
+{% endfor %}
+{% endfor %}
+
+{% if nftables_docker_log_drops %}
+        # Log and drop everything else destined for containers
+        iifname != { "docker0", "br-*" } oifname { "docker0", "br-*" } log prefix "{{ nftables_docker_log_prefix }}" level warn limit rate {{ nftables_docker_log_rate }} drop
+{% endif %}
+
+        # Drop non-matching inbound to containers (silent if logging disabled)
+        iifname != { "docker0", "br-*" } oifname { "docker0", "br-*" } drop
+    }
+}

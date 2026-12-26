@@ -1,0 +1,33 @@
+# {{ ansible_managed }}
+services:
+  gatus:
+    image: twinproduction/gatus:v{{ gatus_version }}
+    container_name: gatus
+    restart: unless-stopped
+    user: "{{ gatus_user }}"
+    ports:
+      - "{{ gatus_port }}:8080"
+    volumes:
+      - ./config.yml:/config/config.yaml:ro
+      - gatus-data:/data
+    environment:
+      - GATUS_CONFIG_PATH=/config/config.yaml
+    deploy:
+      resources:
+        limits:
+          memory: {{ gatus_memory_limit }}
+        reservations:
+          memory: {{ gatus_memory_reservation }}
+{% if gatus_read_only_rootfs %}
+    read_only: true
+    tmpfs:
+      - /tmp:size=10M
+{% endif %}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  gatus-data:
+    driver: local

@@ -1,0 +1,5 @@
+---
+- name: restart gatus
+  community.docker.docker_compose_v2:
+    project_src: "{{ gatus_data_dir }}"
+    state: restarted

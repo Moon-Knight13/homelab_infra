@@ -1,0 +1,43 @@
+name: gatus
+description: Config-as-code health monitoring with Telegram alerting
+category: monitoring
+runtime:
+  type: docker
+  image: twinproduction/gatus:v5.16.0
+  gpu: false
+  privileged: false
+network:
+  vlan_role: mgmt
+  ports:
+    - port: 8080
+      proto: tcp
+      description: Web dashboard
+  vpn_routed: false
+  external_access: false
+  dns_name: gatus.home.lab
+host:
+  role: container-server
+  power_tier: always-on
+resources:
+  ram_mb: 128
+  storage_gb: 0.5
+dependencies: []
+backup:
+  scope: data
+  paths:
+    - /data/gatus.db
+  strategy: restic-volume
+health:
+  check: "http://:8080/health"
+  interval_seconds: 30
+  timeout_seconds: 10
+deploy:
+  method: watchtower
+  auto_update: true
+hardening:
+  read_only_rootfs: true
+  no_new_privileges: true
+  cap_drop:
+    - ALL
+  cap_add: []
+  wazuh_agent: false

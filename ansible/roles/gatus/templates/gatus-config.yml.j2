@@ -1,0 +1,31 @@
+# {{ ansible_managed }}
+storage:
+  type: sqlite
+  path: /data/gatus.db
+
+{% if gatus_alerting_enabled and gatus_telegram_token %}
+alerting:
+  telegram:
+    token: "{{ gatus_telegram_token }}"
+    id: "{{ gatus_telegram_chat_id }}"
+    default-alert:
+      enabled: true
+      send-on-resolved: {{ gatus_alert_on_resolved | lower }}
+      failure-threshold: {{ gatus_alert_failure_threshold }}
+      success-threshold: {{ gatus_alert_success_threshold }}
+{% endif %}
+
+endpoints:
+{% for ep in gatus_endpoints %}
+  - name: "{{ ep.name }}"
+    url: "{{ ep.url }}"
+    interval: {{ ep.interval | default(gatus_check_interval) }}
+    conditions:
+{% for cond in ep.conditions | default(['[STATUS] == 200']) %}
+      - "{{ cond }}"
+{% endfor %}
+{% if gatus_alerting_enabled %}
+    alerts:
+      - type: telegram
+{% endif %}
+{% endfor %}

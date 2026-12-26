@@ -1,0 +1,37 @@
+gatus_version: "5.16.0"
+gatus_data_dir: "/opt/gatus"
+gatus_port: 8080
+
+gatus_check_interval: "60s"
+gatus_check_timeout: "10s"
+
+# Endpoints to monitor — operator fills in overlay
+# Example:
+#   gatus_endpoints:
+#     - name: "AdGuard Home"
+#       url: "http://adguard.home.lab"
+#       interval: "60s"
+#       conditions:
+#         - "[STATUS] == 200"
+#         - "[RESPONSE_TIME] < 500"
+#     - name: "Coolify"
+#       url: "https://coolify.home.lab"
+#       interval: "120s"
+#       conditions:
+#         - "[STATUS] == 200"
+#         - "[CERTIFICATE_EXPIRATION] > 72h"
+gatus_endpoints: []
+
+# Alerting — operator provides credentials in overlay (not in public repo)
+gatus_alerting_enabled: false
+gatus_telegram_token: ""
+gatus_telegram_chat_id: ""
+gatus_alert_on_resolved: true
+gatus_alert_failure_threshold: 3
+gatus_alert_success_threshold: 2
+
+# Container hardening
+gatus_memory_limit: "128m"
+gatus_memory_reservation: "64m"
+gatus_read_only_rootfs: true
+gatus_user: "65534:65534"

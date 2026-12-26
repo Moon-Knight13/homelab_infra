@@ -1,0 +1,8 @@
+galaxy_info:
+  role_name: gatus
+  description: Deploy Gatus health monitoring via Docker Compose with config-as-code endpoints and Telegram alerting
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies: []

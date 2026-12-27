@@ -1,0 +1,4 @@
+---
+# Coolify instance configuration — server group
+coolify_enabled: true
+coolify_allowed_ips: "10.0.0.1,10.5.0.0/24,10.5.1.0/24"  # leak-scan:allow — private homelab MGMT VLAN

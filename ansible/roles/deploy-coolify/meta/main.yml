@@ -3,7 +3,8 @@ galaxy_info:
   role_name: deploy-coolify
   description: >-
     Deploy Coolify self-hosted PaaS with headless bootstrap —
-    admin user, API token, localhost server, verification
+    admin user, API token, instance configuration, mkcert TLS,
+    backup schedule, verification
   min_ansible_version: "2.15"
   platforms:
     - name: Debian

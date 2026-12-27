@@ -1,0 +1,66 @@
+---
+- name: Check if mkcert is installed
+  ansible.builtin.command:
+    cmd: mkcert --version
+  register: mkcert_version
+  failed_when: false
+  changed_when: false
+
+- name: Install mkcert
+  when: mkcert_version.rc != 0
+  block:
+    - name: Install libnss3-tools (mkcert dependency)
+      ansible.builtin.apt:
+        name: libnss3-tools
+        state: present
+
+    - name: Download mkcert binary
+      ansible.builtin.get_url:
+        url: "https://dl.filippo.io/mkcert/latest?for=linux/amd64"
+        dest: /usr/local/bin/mkcert
+        mode: "0755"
+
+- name: Install local CA
+  ansible.builtin.command:
+    cmd: mkcert -install
+  environment:
+    CAROOT: "{{ coolify_tls_ca_root }}"
+  register: ca_install
+  changed_when: "'The local CA is already installed' not in ca_install.stderr"
+
+- name: Create TLS certificate directory
+  ansible.builtin.file:
+    path: "{{ coolify_tls_cert_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Check if wildcard cert exists
+  ansible.builtin.stat:
+    path: "{{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}.pem"
+  register: cert_file
+
+- name: Generate wildcard certificate
+  ansible.builtin.command:
+    cmd: >-
+      mkcert
+      -cert-file {{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}.pem
+      -key-file {{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}-key.pem
+      "{{ coolify_tls_domain }}"
+      "*.{{ coolify_tls_domain }}"
+  environment:
+    CAROOT: "{{ coolify_tls_ca_root }}"
+  when: not cert_file.stat.exists
+  notify: restart coolify
+
+- name: Create Traefik dynamic config directory
+  ansible.builtin.file:
+    path: "{{ coolify_data_dir }}/proxy/dynamic"
+    state: directory
+    mode: "0755"
+
+- name: Deploy Traefik TLS configuration
+  ansible.builtin.template:
+    src: traefik-tls.yml.j2
+    dest: "{{ coolify_data_dir }}/proxy/dynamic/tls-certificates.yml"
+    mode: "0644"
+  notify: restart coolify

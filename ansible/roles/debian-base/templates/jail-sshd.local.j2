@@ -1,0 +1,9 @@
+# {{ ansible_managed }}
+[sshd]
+enabled  = true
+port     = {{ sshd_port }}
+filter   = sshd
+backend  = systemd
+maxretry = {{ debian_base_fail2ban_ssh_maxretry }}
+bantime  = {{ debian_base_fail2ban_ssh_bantime }}
+findtime = {{ debian_base_fail2ban_ssh_findtime }}

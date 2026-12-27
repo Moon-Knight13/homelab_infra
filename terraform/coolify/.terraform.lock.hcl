@@ -1,0 +1,37 @@
+# This file is maintained automatically by "terraform init".
+# Manual edits may be lost in future updates.
+
+provider "registry.terraform.io/coolify-terraform/coolify" {
+  version     = "0.1.42"
+  constraints = "~> 0.1.42"
+  hashes = [
+    "h1:f6h6MazQyrSHgSQZORHWJm1GsFD08fXS84YoBOL1GXk=",
+    "zh:00f50b622592387adb264d7ba464cf407faa960bf2515d2d7855aedb774b8d04",
+    "zh:0ab188f38f9d656c51bde3efedba804c0b027da3a4fa7f4c7edb06219d23e664",
+    "zh:0c22b9b95babc9876b39e85790bc9471b4df5bfe15a7fd17cc87ba69c8ee1dd6",
+    "zh:0f080060fc1299b733cd51cf476f5dba743feb8951c0fd788cbebc5ae13d7376",
+    "zh:11ace94bde570d8356ffaaf99dfca5fc0ac81439a50db08cb263cabf04f6d089",
+    "zh:183f083a2acc1a0e229ffee4fe454ab07a80d178fa8329c1cc3a701594d59aa1",
+    "zh:1cbf6acb75949d9bb7668b40fc07a7506632fed042cb73ec29da11fd1fa2cc80",
+    "zh:1e683baf41a96dc4fb625f1eb9ea72da0697c939426671c449309ca3b4bd5bde",
+    "zh:343068c6e7af11bda3fc573828e3bb6b51a37e32feb4d8456c82a0cd788f6ff5",
+    "zh:3d87c5d204a36c043beac071cddfb50656499f3d284e1af23d5947a427c22ef6",
+    "zh:41c3bc5f2fd8903a949b6ecb59464d8eae03953a8d9055c6a09e987789ae2356",
+    "zh:489b01b23929de2333b20158a007fbb1c02eff2001ccdde5a9e1750e4323eafa",
+    "zh:58a1f1254ae6974b3289028aabe573c756a7bcee6da409883b809bab16df1ae6",
+    "zh:5974c92811f847819094fc2b0fb75e63fe9c403f1475732c9e882c29a325c917",
+    "zh:5a26db9f4956155e2b6f39e847ca0e7ed7a93deb2f4d58e4181dff10006bdded",
+    "zh:63437ac0b176d48a28d1082bf539b858fc36b1bfe32fe16b0efc356047ff63c6",
+    "zh:6caaa9b89591c6af2851f9c1cbcded9fc7f66173edf19830da10fea8c4b82d5f",
+    "zh:6e3bed144f88474f9b868ccf4f119c550a23383ac775b68ec72fd79b94e7dec5",
+    "zh:817d306ac525ca131344a2390c3eed8d1e683d7858e89bda4436f9eb64a0caad",
+    "zh:9871434449db0c2458bb5197c2b177013494f25af4e123ecb0d391551299ede0",
+    "zh:b90386838b5da33cf82e18f5438baa11861ec9d93e15e8819acf359fc58cd9d5",
+    "zh:c48baa7e04df878557849bca6df0e1f63f5333f3f23579289c0a52ba0e727e07",
+    "zh:ccac0beffe9d13da34caa9decb67b247e2ad13973d038c2f88ee05980d19cab5",
+    "zh:e490bf9f2a627c1234d36414a8f3d834a79e04c7c372b1c1b33a52dd202bf58b",
+    "zh:ee6157496f08800b64f0b75bcc0f6cb400fc08ee9fc78b48ac26f07e8d304fa5",
+    "zh:f53e8eb911fe1c1f72ed9c138c8394191b9c49dc45b15748a214bef27ec6e711",
+    "zh:febc6c0daa314dd7875b1aa5f9fe58177a60493ee4c6e3414a6337624c0d080f",
+  ]
+}

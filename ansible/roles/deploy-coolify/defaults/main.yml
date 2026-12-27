@@ -21,7 +21,7 @@ coolify_health_retries: 30
 coolify_health_delay: 10
 
 # --- Instance configuration ---
-coolify_allowed_ips: "10.0.0.1,10.5.0.0/24,10.5.1.0/24"
+coolify_allowed_ips: ""  # Set in inventory (group_vars/server.yml)
 
 # --- TLS (mkcert) ---
 coolify_tls_enabled: false

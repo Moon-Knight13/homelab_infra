@@ -1,0 +1,6 @@
+---
+- name: restart coolify
+  ansible.builtin.command:
+    cmd: docker compose restart
+    chdir: "{{ coolify_data_dir }}/source"
+  changed_when: true

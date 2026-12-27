@@ -1,0 +1,71 @@
+use App\Models\User;
+use App\Models\Team;
+use App\Models\InstanceSettings;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
+
+// --- Admin user (idempotent) ---
+$user = User::where('email', '{{ coolify_admin_email }}')->first();
+if ($user) {
+    echo "ADMIN_EXISTS\n";
+} else {
+    $user = User::find(0);
+    if ($user) {
+        $user->name = '{{ coolify_admin_name }}';
+        $user->email = '{{ coolify_admin_email }}';
+        $user->password = Hash::make('{{ coolify_admin_pass }}');
+        $user->force_password_reset = false;
+        $user->save();
+        echo "ADMIN_UPDATED\n";
+    } else {
+        $user = new User();
+        $user->id = 0;
+        $user->name = '{{ coolify_admin_name }}';
+        $user->email = '{{ coolify_admin_email }}';
+        $user->password = Hash::make('{{ coolify_admin_pass }}');
+        $user->force_password_reset = false;
+        $user->save();
+        echo "ADMIN_CREATED\n";
+    }
+}
+
+// --- Link user to Root Team (idempotent) ---
+$team = Team::find(0);
+if ($team) {
+    $pivot = DB::table('team_user')
+        ->where('team_id', 0)
+        ->where('user_id', $user->id)
+        ->first();
+    if (!$pivot) {
+        DB::table('team_user')->insert([
+            'team_id' => 0,
+            'user_id' => $user->id,
+            'role' => 'owner',
+        ]);
+        echo "TEAM_LINKED\n";
+    } else {
+        echo "TEAM_LINK_EXISTS\n";
+    }
+    $user->current_team_id = 0;
+    $user->save();
+}
+
+// --- Instance settings ---
+$settings = InstanceSettings::first();
+if ($settings) {
+    $settings->is_api_enabled = true;
+    $settings->is_registration_enabled = {{ coolify_registration_enabled | lower }};
+    $settings->do_not_track = {{ coolify_do_not_track | lower }};
+    $settings->is_auto_update_enabled = {{ coolify_auto_update | lower }};
+    $settings->save();
+    echo "SETTINGS_OK\n";
+}
+
+// --- API token (idempotent: skip if name exists) ---
+$existing = $user->tokens()->where('name', '{{ coolify_api_token_name }}')->first();
+if ($existing) {
+    echo "TOKEN_EXISTS\n";
+} else {
+    $token = $user->createToken('{{ coolify_api_token_name }}', ['*'], null, 0);
+    echo "TOKEN=" . $token->plainTextToken . "\n";
+}

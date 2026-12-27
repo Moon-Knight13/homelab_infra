@@ -1,0 +1,68 @@
+---
+- name: Verify Docker is available
+  ansible.builtin.command:
+    cmd: docker info
+  changed_when: false
+
+- name: Create Coolify data directory
+  ansible.builtin.file:
+    path: "{{ coolify_data_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Check if Coolify is already installed
+  ansible.builtin.stat:
+    path: "{{ coolify_data_dir }}/source/docker-compose.yml"
+  register: coolify_compose_file
+
+- name: Download Coolify installer
+  ansible.builtin.get_url:
+    url: "{{ coolify_install_script_url }}"
+    dest: /tmp/coolify-install.sh
+    mode: "0755"
+  when: not coolify_compose_file.stat.exists
+
+- name: Run Coolify installer
+  ansible.builtin.command:
+    cmd: /bin/bash /tmp/coolify-install.sh
+  environment:
+    COOLIFY_APP_PORT: "{{ coolify_port_http }}"
+  when: not coolify_compose_file.stat.exists
+  changed_when: true
+
+- name: Remove installer script
+  ansible.builtin.file:
+    path: /tmp/coolify-install.sh
+    state: absent
+
+- name: Ensure Coolify services are running
+  ansible.builtin.command:
+    cmd: docker compose up -d
+    chdir: "{{ coolify_data_dir }}/source"
+  changed_when: false
+
+- name: Wait for Coolify to become healthy
+  ansible.builtin.command:
+    cmd: docker inspect --format '{{ '{{' }}.State.Health.Status{{ '}}' }}' coolify
+  register: coolify_health
+  until: coolify_health.stdout == "healthy"
+  retries: "{{ coolify_health_retries }}"
+  delay: "{{ coolify_health_delay }}"
+  changed_when: false
+
+- name: Wait for Coolify DB to become healthy
+  ansible.builtin.command:
+    cmd: docker inspect --format '{{ '{{' }}.State.Health.Status{{ '}}' }}' coolify-db
+  register: coolify_db_health
+  until: coolify_db_health.stdout == "healthy"
+  retries: "{{ coolify_health_retries }}"
+  delay: "{{ coolify_health_delay }}"
+  changed_when: false
+
+- name: Ensure PermitRootLogin is set for Coolify SSH
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?PermitRootLogin'
+    line: 'PermitRootLogin prohibit-password'
+    validate: 'sshd -t -f %s'
+  notify: restart sshd

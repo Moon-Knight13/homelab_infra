@@ -1,0 +1,21 @@
+---
+coolify_version: "4.7.13"
+coolify_data_dir: "/data/coolify"
+coolify_port_http: 8000
+coolify_port_https: 8443
+coolify_port_proxy_http: 80
+coolify_port_proxy_https: 443
+coolify_auto_update: false
+coolify_do_not_track: true
+coolify_registration_enabled: false
+
+coolify_admin_name: "Admin"
+coolify_admin_email: "{{ vault_coolify_admin_email }}"
+coolify_admin_pass: "{{ vault_coolify_admin_pass }}"
+
+coolify_api_token_name: "ansible-deploy"
+
+coolify_install_script_url: "https://cdn.coollabs.io/coolify/install.sh"
+
+coolify_health_retries: 30
+coolify_health_delay: 10

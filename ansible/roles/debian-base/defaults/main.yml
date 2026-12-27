@@ -1,6 +1,9 @@
 debian_base_timezone: "Europe/London"
 debian_base_locale: "en_GB.UTF-8"
 debian_base_unattended_upgrades: true
+debian_base_unattended_automatic_reboot: false
+debian_base_unattended_reboot_time: "04:00"
+debian_base_unattended_mail: ""
 debian_base_ntp_servers:
   - "0.debian.pool.ntp.org"
   - "1.debian.pool.ntp.org"
@@ -13,6 +16,12 @@ debian_base_packages:
   - sudo
   - ufw
   - unattended-upgrades
+  - apt-listchanges
+
+debian_base_fail2ban: true
+debian_base_fail2ban_ssh_maxretry: 5
+debian_base_fail2ban_ssh_bantime: 3600
+debian_base_fail2ban_ssh_findtime: 600
 
 # --- SSH hardening ---
 sshd_port: 22

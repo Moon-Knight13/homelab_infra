@@ -1,0 +1,31 @@
+---
+- name: Install prometheus-node-exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+  when: node_exporter_enabled
+
+- name: Configure node-exporter listen address
+  ansible.builtin.lineinfile:
+    path: /etc/default/prometheus-node-exporter
+    regexp: '^ARGS='
+    line: 'ARGS="--web.listen-address={{ node_exporter_listen_address }}:{{ node_exporter_port }}"'
+    create: true
+    mode: "0644"
+  notify: restart node-exporter
+  when: node_exporter_enabled
+
+- name: Enable and start node-exporter
+  ansible.builtin.service:
+    name: prometheus-node-exporter
+    enabled: true
+    state: started
+  when: node_exporter_enabled
+
+- name: Allow node-exporter port through UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ node_exporter_port }}"
+    proto: tcp
+    from_ip: "{{ node_exporter_ufw_from }}"
+  when: node_exporter_enabled and node_exporter_ufw_allow

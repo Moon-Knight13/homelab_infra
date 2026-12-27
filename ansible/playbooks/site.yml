@@ -38,3 +38,4 @@
   become: true
   roles:
     - gatus
+    - node-exporter

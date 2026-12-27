@@ -14,6 +14,7 @@ set -euo pipefail
 
 # --source-only: allow sourcing for trap testing without executing
 if [[ "${1:-}" == "--source-only" ]]; then
+  # shellcheck disable=SC2317
   return 0 2>/dev/null || exit 0
 fi
 

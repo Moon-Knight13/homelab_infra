@@ -118,7 +118,7 @@ else
 fi
 
 # ── Test 3: credential_generate calls upsert with --generate ────────────────
-> "$MOCK_LOG"  # clear previous calls
+true > "$MOCK_LOG"  # clear previous calls
 
 cat > "$TMP/test-generate.yml" <<PLAY
 ---

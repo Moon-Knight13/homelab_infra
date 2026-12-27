@@ -68,6 +68,12 @@
         update_cache: true
       notify: restart docker
 
+- name: Add deploy user to docker group
+  ansible.builtin.user:
+    name: "{{ docker_host_deploy_user }}"
+    groups: docker
+    append: true
+
 - name: Configure weekly Docker prune cron
   ansible.builtin.cron:
     name: "docker-system-prune"

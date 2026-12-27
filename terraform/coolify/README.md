@@ -24,7 +24,7 @@ terraform apply
 ```
 
 The provider also reads `COOLIFY_ENDPOINT` from the environment if
-`coolify_endpoint` is not set. Default points to `http://10.5.0.10:8000`.
+`coolify_endpoint` is not set. Default points to `http://10.5.0.10:8000`. <!-- leak-scan:allow — private homelab MGMT VLAN -->
 
 ## What's managed
 

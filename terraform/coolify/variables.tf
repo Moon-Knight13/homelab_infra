@@ -1,7 +1,7 @@
 variable "coolify_endpoint" {
   description = "Coolify API base URL"
   type        = string
-  default     = "http://10.5.0.10:8000"
+  default     = "http://10.5.0.10:8000" # leak-scan:allow — private homelab MGMT VLAN
 }
 
 variable "coolify_token" {

@@ -1,0 +1,25 @@
+---
+- name: Verify Coolify API responds
+  ansible.builtin.uri:
+    url: "http://localhost:{{ coolify_port_http }}/api/v1/servers"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ coolify_api_token | default(vault_coolify_api_token) }}"
+    return_content: true
+    status_code: 200
+  register: api_response
+
+- name: Verify localhost server is reachable
+  ansible.builtin.assert:
+    that:
+      - api_response.json | length > 0
+    fail_msg: "No servers returned from Coolify API"
+    success_msg: "Coolify API verified — {{ api_response.json | length }} server(s) found"
+
+- name: Show Coolify deployment summary
+  ansible.builtin.debug:
+    msg:
+      - "Coolify {{ coolify_version }} deployed"
+      - "UI: http://{{ ansible_host }}:{{ coolify_port_http }}"
+      - "API: enabled, {{ api_response.json | length }} server(s)"
+      - "Admin: {{ coolify_admin_email }}"

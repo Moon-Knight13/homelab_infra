@@ -1,0 +1,16 @@
+---
+- name: Teardown Coolify
+  ansible.builtin.include_tasks: teardown.yml
+  tags: [teardown, never]
+
+- name: Install Coolify
+  ansible.builtin.include_tasks: install.yml
+  tags: [install]
+
+- name: Bootstrap Coolify
+  ansible.builtin.include_tasks: bootstrap.yml
+  tags: [bootstrap]
+
+- name: Verify Coolify
+  ansible.builtin.include_tasks: verify.yml
+  tags: [verify]

@@ -1,0 +1,17 @@
+---
+- name: Check if Coolify compose file exists
+  ansible.builtin.stat:
+    path: "{{ coolify_data_dir }}/source/docker-compose.yml"
+  register: coolify_teardown_check
+
+- name: Stop and remove Coolify containers and volumes
+  ansible.builtin.command:
+    cmd: docker compose down -v
+    chdir: "{{ coolify_data_dir }}/source"
+  when: coolify_teardown_check.stat.exists
+  changed_when: true
+
+- name: Remove Coolify data directory
+  ansible.builtin.file:
+    path: "{{ coolify_data_dir }}"
+    state: absent

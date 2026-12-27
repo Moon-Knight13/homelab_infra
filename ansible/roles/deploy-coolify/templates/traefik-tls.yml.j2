@@ -1,0 +1,9 @@
+tls:
+  certificates:
+    - certFile: /traefik/dynamic/{{ coolify_tls_domain }}.pem
+      keyFile: /traefik/dynamic/{{ coolify_tls_domain }}-key.pem
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /traefik/dynamic/{{ coolify_tls_domain }}.pem
+        keyFile: /traefik/dynamic/{{ coolify_tls_domain }}-key.pem

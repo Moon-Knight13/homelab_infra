@@ -1,0 +1,33 @@
+use App\Models\InstanceSettings;
+
+$s = InstanceSettings::first();
+$changed = false;
+
+// --- API allowed IPs ---
+$want = '{{ coolify_allowed_ips }}';
+if ($s->allowed_ips !== $want) {
+    $s->allowed_ips = $want;
+    $changed = true;
+    echo "ALLOWED_IPS_SET\n";
+} else {
+    echo "ALLOWED_IPS_OK\n";
+}
+
+// --- Instance name ---
+{% if coolify_instance_name is defined %}
+$name = '{{ coolify_instance_name }}';
+if ($s->instance_name !== $name) {
+    $s->instance_name = $name;
+    $changed = true;
+    echo "INSTANCE_NAME_SET\n";
+} else {
+    echo "INSTANCE_NAME_OK\n";
+}
+{% endif %}
+
+if ($changed) {
+    $s->save();
+    echo "SETTINGS_SAVED\n";
+} else {
+    echo "SETTINGS_UNCHANGED\n";
+}

@@ -1,0 +1,23 @@
+---
+- name: Template instance configuration script
+  ansible.builtin.template:
+    src: configure-instance.php.j2
+    dest: "{{ coolify_data_dir }}/source/configure-instance.php"
+    mode: "0600"
+
+- name: Apply instance configuration via artisan tinker
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec coolify
+      php artisan tinker --execute="$(cat {{ coolify_data_dir }}/source/configure-instance.php)"
+  register: configure_output
+  changed_when: "'SETTINGS_SAVED' in configure_output.stdout"
+
+- name: Show configuration result
+  ansible.builtin.debug:
+    msg: "{{ configure_output.stdout_lines }}"
+
+- name: Remove configuration script
+  ansible.builtin.file:
+    path: "{{ coolify_data_dir }}/source/configure-instance.php"
+    state: absent

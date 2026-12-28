@@ -355,15 +355,29 @@ while IFS= read -r -d '' ymlfile; do
     # Check each file: every task block containing community.sops should have no_log
     if ! python3 -c "
 import yaml, sys
+def check_tasks(tasks):
+    if not isinstance(tasks, list): return True
+    for task in tasks:
+        if not isinstance(task, dict): continue
+        if 'community.sops' in str(task):
+            if not task.get('no_log', False):
+                return False
+    return True
 with open('$ymlfile') as f:
     docs = list(yaml.safe_load_all(f))
 for doc in docs:
-    if not isinstance(doc, list): continue
-    for task in doc:
-        if not isinstance(task, dict): continue
-        task_str = str(task)
-        if 'community.sops' in task_str:
-            if not task.get('no_log', False):
+    if isinstance(doc, list):
+        for item in doc:
+            if isinstance(item, dict):
+                for key in ('tasks', 'pre_tasks', 'post_tasks', 'handlers'):
+                    if not check_tasks(item.get(key, [])):
+                        sys.exit(1)
+                if 'community.sops' in str(item) and not item.get('no_log', False):
+                    if not any(check_tasks(item.get(k, [])) for k in ('tasks','pre_tasks','post_tasks')):
+                        sys.exit(1)
+    elif isinstance(doc, dict):
+        for key in ('tasks', 'pre_tasks', 'post_tasks', 'handlers'):
+            if not check_tasks(doc.get(key, [])):
                 sys.exit(1)
 " 2>/dev/null; then
       sops_tasks_missing_nolog=$((sops_tasks_missing_nolog + 1))

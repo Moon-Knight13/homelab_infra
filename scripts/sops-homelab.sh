@@ -45,16 +45,8 @@ audit() {
 # ── Age key file location ───────────────────────────────────────────────────
 AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
 
-# ── Repo root and default SOPS file ───────────────────────────────────────
+# ── Script location ───────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-DEFAULT_SOPS_FILE="ansible/inventory/group_vars/server.sops.yml"
-
-# ── Read age public key from .sops.yaml ───────────────────────────────────
-get_age_pubkey() {
-  local sops_config="${1:-.sops.yaml}"
-  grep 'age:' "$sops_config" 2>/dev/null | head -1 | sed 's/.*age:[[:space:]]*//'
-}
 
 # ── TTY requirement ────────────────────────────────────────────────────────
 # Commands that reveal decrypted values (show, decrypt, edit) require an
@@ -63,9 +55,6 @@ get_age_pubkey() {
 # accidents, not a security boundary: an operator who can run this script
 # can also run sops directly.
 require_tty() {
-  if [[ "${SOPS_HOMELAB_ALLOW_NO_TTY:-}" == "true" ]]; then
-    return 0
-  fi
   if [[ ! -t 0 ]] || [[ ! -t 1 ]]; then
     echo "ERROR: '$1' requires an interactive terminal (stdin and stdout must be a TTY)." >&2
     echo "This check prevents accidental secret exposure in non-interactive contexts" >&2
@@ -81,134 +70,11 @@ shift || true
 case "$cmd" in
 
   generate)
-    # Parse arguments
-    secret_name=""
-    sops_file="$DEFAULT_SOPS_FILE"
-    secret_type="password"
-    secret_length=32
-    rotate=false
-
-    while [[ $# -gt 0 ]]; do
-      case "$1" in
-        --file)     sops_file="$2"; shift 2 ;;
-        --type)     secret_type="$2"; shift 2 ;;
-        --length)   secret_length="$2"; shift 2 ;;
-        --rotate)   rotate=true; shift ;;
-        -*)         echo "ERROR: unknown option: $1" >&2; exit 1 ;;
-        *)
-          if [[ -z "$secret_name" ]]; then
-            secret_name="$1"
-          else
-            echo "ERROR: unexpected argument: $1" >&2; exit 1
-          fi
-          shift
-          ;;
-      esac
-    done
-
-    [[ -z "$secret_name" ]] && { echo "ERROR: generate requires <name>" >&2; exit 1; }
-
-    if ! [[ "$secret_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
-      echo "ERROR: secret name must match [a-zA-Z_][a-zA-Z0-9_]* — got: $secret_name" >&2
-      exit 1
-    fi
-
-    if ! [[ "$secret_length" =~ ^[0-9]+$ ]] || [[ "$secret_length" -lt 8 ]] || [[ "$secret_length" -gt 128 ]]; then
-      echo "ERROR: --length must be 8-128 — got: $secret_length" >&2
-      exit 1
-    fi
-
-    audit "generate" "$sops_file" "name=$secret_name type=$secret_type rotate=$rotate"
-
-    # Check whether secret already exists
-    if [[ -f "$sops_file" ]] && grep -q "^${secret_name}:" "$sops_file" 2>/dev/null; then
-      if [[ "$rotate" != "true" ]]; then
-        echo "ERROR: secret '$secret_name' already exists in $sops_file. Use --rotate to replace." >&2
-        exit 1
-      fi
-    fi
-
-    # Generate value via Python to avoid exposing it in process arguments.
-    # The value goes straight into a temporary file, never into a shell variable,
-    # command argument, stdout, or stderr.
-    gen_tmpdir="$(mktemp -d)"
-    trap 'rm -rf "$gen_tmpdir"' EXIT
-
-    python3 -I "$SCRIPT_DIR/generate-secret-value.py" \
-      "$secret_type" "$secret_length" "$gen_tmpdir/value" 2>/dev/null
-    gen_exit=$?
-
-    if [[ $gen_exit -ne 0 ]] || [[ ! -s "$gen_tmpdir/value" ]]; then
-      echo "ERROR: secret generation failed" >&2
-      rm -rf "$gen_tmpdir"
-      exit 1
-    fi
-
-    # Resolve age public key for encryption. Walk up from target file directory
-    # (matching sops own config discovery), then fall back to repo root and cwd.
-    sops_config=""
-    target_dir="$(cd "$(dirname "$sops_file")" 2>/dev/null && pwd)" || target_dir="$PWD"
-    search_dir="$target_dir"
-    while [[ "$search_dir" != "/" ]]; do
-      if [[ -f "$search_dir/.sops.yaml" ]]; then
-        sops_config="$search_dir/.sops.yaml"
-        break
-      fi
-      search_dir="$(dirname "$search_dir")"
-    done
-    if [[ -z "$sops_config" ]] && [[ -f "$REPO_ROOT/.sops.yaml" ]]; then
-      sops_config="$REPO_ROOT/.sops.yaml"
-    fi
-
-    age_pubkey=""
-    if [[ -n "$sops_config" ]]; then
-      age_pubkey="$(get_age_pubkey "$sops_config")"
-    fi
-
-    if [[ -z "$age_pubkey" ]]; then
-      echo "ERROR: cannot find age public key in .sops.yaml" >&2
-      rm -rf "$gen_tmpdir"
-      exit 1
-    fi
-
-    # Build the decrypted YAML, then encrypt via sops --age (explicit key,
-    # bypasses path_regex matching for temp files).
-    encrypt_yaml() {
-      sops -e --input-type yaml --output-type yaml --age "$age_pubkey" --config /dev/null "$1"
-    }
-
-    # merge-secret-yaml.py builds the plaintext YAML entirely in Python,
-    # so the secret value never enters a bash variable, trace, or /proc/*/cmdline.
-    merge_secret() {
-      python3 -I "$SCRIPT_DIR/merge-secret-yaml.py" "$secret_name" "$gen_tmpdir/value" "${1:-}" "$gen_tmpdir/merged.yml"
-    }
-
-    if [[ -f "$sops_file" ]] && grep -q '^sops:' "$sops_file" 2>/dev/null; then
-      if ! sops -d "$sops_file" > "$gen_tmpdir/plain.yml" 2>/dev/null; then
-        echo "ERROR: failed to decrypt existing file for update: $sops_file" >&2
-        rm -rf "$gen_tmpdir"
-        exit 1
-      fi
-      merge_secret "$gen_tmpdir/plain.yml"
-    elif [[ -f "$sops_file" ]] && ! grep -q '^sops:' "$sops_file" 2>/dev/null; then
-      cp "$sops_file" "$gen_tmpdir/plain.yml"
-      merge_secret "$gen_tmpdir/plain.yml"
-    else
-      merge_secret ""
-    fi
-
-    if ! encrypt_yaml "$gen_tmpdir/merged.yml" > "$gen_tmpdir/encrypted.yml" 2>/dev/null; then
-      echo "ERROR: encryption failed" >&2
-      rm -rf "$gen_tmpdir"
-      exit 1
-    fi
-
-    cp "$gen_tmpdir/encrypted.yml" "$sops_file"
-
-    rm -rf "$gen_tmpdir"
-    trap - EXIT
-
-    echo "generated: $secret_name in $(basename "$sops_file")"
+    audit "generate" "$*" ""
+    # All heavy lifting in Python: generate value, decrypt existing,
+    # merge via proper YAML parsing, encrypt via sops pipe. Only
+    # ciphertext touches disk, atomically. Plaintext stays in memory.
+    python3 -I "$SCRIPT_DIR/sops-generate-secret.py" "$@"
     ;;
 
   status)

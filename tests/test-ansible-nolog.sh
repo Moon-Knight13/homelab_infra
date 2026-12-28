@@ -54,7 +54,6 @@ EOF
 
 # Generate a secret with a known marker we can grep for
 export SOPS_HOMELAB_AUDIT_DIR="$TMP/audit"
-export SOPS_HOMELAB_ALLOW_NO_TTY=true
 mkdir -p "$TMP/audit"
 cd "$WORK" || exit 1
 

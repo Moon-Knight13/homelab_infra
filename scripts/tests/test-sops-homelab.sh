@@ -72,6 +72,30 @@ run_wrapper() {
   echo $?
 }
 
+# Helper: run sops-homelab.sh with a pseudo-terminal (for commands that
+# require an interactive TTY, such as decrypt/show/edit).
+run_wrapper_tty() {
+  python3 -I -c '
+import pty, os, sys, subprocess
+m, s = pty.openpty()
+p = subprocess.Popen(sys.argv[1:], stdin=s, stdout=s, stderr=subprocess.PIPE)
+os.close(s)
+out = b""
+try:
+    while True:
+        d = os.read(m, 4096)
+        if not d: break
+        out += d
+except OSError: pass
+os.close(m)
+_, err = p.communicate()
+sys.stdout.buffer.write(out.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+sys.stderr.buffer.write(err)
+sys.exit(p.returncode)
+' "$SOPS_HOMELAB" "$@" >"$TMP/stdout" 2>"$TMP/stderr"
+  echo $?
+}
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # CATEGORY 1: SOPS file integrity (tests 1-4)
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -133,7 +157,7 @@ WRONG_KEY_FILE="$TMP/test-files/wrong-key.sops.yml"
 make_encrypted_file "$WRONG_KEY_FILE"
 export MOCK_SOPS_WRONG_KEY=true
 
-rc="$(run_wrapper decrypt "$WRONG_KEY_FILE")"
+rc="$(run_wrapper_tty decrypt "$WRONG_KEY_FILE")"
 stdout="$(cat "$TMP/stdout")"
 stderr="$(cat "$TMP/stderr")"
 
@@ -406,7 +430,7 @@ fi
 
 # ── Test 23: Missing SOPS file = clean failure ──────────────────────────────
 MISSING_FILE="$TMP/nonexistent-secrets.sops.yml"
-rc="$(run_wrapper decrypt "$MISSING_FILE")"
+rc="$(run_wrapper_tty decrypt "$MISSING_FILE")"
 stderr="$(cat "$TMP/stderr")"
 stdout="$(cat "$TMP/stdout")"
 
@@ -537,7 +561,7 @@ make_encrypted_file "$CORRUPT_FILE"
 export MOCK_SOPS_CORRUPTED=true
 
 if [[ -f "$SOPS_HOMELAB" ]]; then
-  rc="$(run_wrapper decrypt "$CORRUPT_FILE")"
+  rc="$(run_wrapper_tty decrypt "$CORRUPT_FILE")"
   stdout="$(cat "$TMP/stdout")"
   if [[ "$rc" -ne 0 ]] && [[ -z "$stdout" || ! "$stdout" =~ (password|secret|key) ]]; then
     ok 29 "corrupted file = clean error"

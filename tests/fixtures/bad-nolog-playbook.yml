@@ -1,0 +1,16 @@
+---
+# Deliberately missing no_log — used by tests/test-nolog-audit.sh to verify
+# the audit catches a task that uses a SOPS-managed variable without no_log.
+- name: Bad playbook — missing no_log
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  pre_tasks:
+    - name: Load SOPS secrets
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/secrets.sops.yml"
+      no_log: true
+  tasks:
+    - name: Use secret without no_log (BAD)
+      ansible.builtin.debug:
+        msg: "Password is {{ vault_coolify_admin_pass }}"

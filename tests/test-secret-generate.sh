@@ -41,9 +41,6 @@ creation_rules:
     age: $AGE_PUB
 EOF
 
-# Allow non-TTY for operator commands that the test validates for other reasons
-export SOPS_HOMELAB_ALLOW_NO_TTY=true
-
 cd "$WORK" || exit 1
 
 # Helper
@@ -144,11 +141,9 @@ fi
 # ═════════════════════════════════════════════════════════════════════════════
 # TEST 6: show refuses without TTY
 # ═════════════════════════════════════════════════════════════════════════════
-unset SOPS_HOMELAB_ALLOW_NO_TTY
 rc=0
 "$SOPS_HOMELAB" show all "$SOPS_FILE" >"$TMP/stdout" 2>"$TMP/stderr" || rc=$?
 stderr="$(cat "$TMP/stderr")"
-export SOPS_HOMELAB_ALLOW_NO_TTY=true
 
 if [[ "$rc" -ne 0 ]] && echo "$stderr" | grep -q 'interactive terminal'; then
   ok 6 "show refuses without TTY"
@@ -159,11 +154,9 @@ fi
 # ═════════════════════════════════════════════════════════════════════════════
 # TEST 7: decrypt refuses without TTY
 # ═════════════════════════════════════════════════════════════════════════════
-unset SOPS_HOMELAB_ALLOW_NO_TTY
 rc=0
 "$SOPS_HOMELAB" decrypt "$SOPS_FILE" >"$TMP/stdout" 2>"$TMP/stderr" || rc=$?
 stderr="$(cat "$TMP/stderr")"
-export SOPS_HOMELAB_ALLOW_NO_TTY=true
 
 if [[ "$rc" -ne 0 ]] && echo "$stderr" | grep -q 'interactive terminal'; then
   ok 7 "decrypt refuses without TTY"
@@ -174,11 +167,9 @@ fi
 # ═════════════════════════════════════════════════════════════════════════════
 # TEST 8: edit refuses without TTY
 # ═════════════════════════════════════════════════════════════════════════════
-unset SOPS_HOMELAB_ALLOW_NO_TTY
 rc=0
 "$SOPS_HOMELAB" edit "$SOPS_FILE" >"$TMP/stdout" 2>"$TMP/stderr" || rc=$?
 stderr="$(cat "$TMP/stderr")"
-export SOPS_HOMELAB_ALLOW_NO_TTY=true
 
 if [[ "$rc" -ne 0 ]] && echo "$stderr" | grep -q 'interactive terminal'; then
   ok 8 "edit refuses without TTY"
@@ -253,10 +244,80 @@ else
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
+# TEST 13: multi-line values and multiple keys preserved after generate+rotate
+# ═════════════════════════════════════════════════════════════════════════════
+MULTI_FILE="$WORK/ansible/inventory/group_vars/multi-test.sops.yml"
+
+# Create a file with a multi-line value and several keys via Python+sops pipe
+bash -c '
+python3 -I -c "
+import yaml, subprocess, os, sys
+data = {
+    \"db_password\": \"original_pw\",
+    \"ssl_cert\": \"-----BEGIN CERTIFICATE-----\nMIIC+zCCAeOgAwIBAgIJALF\nHNPbkCFpoMA0G\n-----END CERTIFICATE-----\n\",
+    \"api_key\": \"hex_token_abc123\",
+}
+text = yaml.dump(data, default_flow_style=False, sort_keys=False)
+abs_t = os.path.abspath(sys.argv[1])
+cfg = None
+d = os.path.dirname(abs_t)
+while d != os.path.dirname(d):
+    c = os.path.join(d, \".sops.yaml\")
+    if os.path.isfile(c):
+        cfg = c; break
+    d = os.path.dirname(d)
+cmd = [\"sops\", \"-e\", \"--filename-override\", abs_t, \"--input-type\", \"yaml\", \"--output-type\", \"yaml\"]
+if cfg: cmd += [\"--config\", cfg]
+cmd.append(\"/dev/stdin\")
+r = subprocess.run(cmd, input=text, capture_output=True, text=True)
+if r.returncode != 0:
+    print(r.stderr, file=sys.stderr); sys.exit(1)
+os.makedirs(os.path.dirname(abs_t), exist_ok=True)
+with open(abs_t, \"w\") as f: f.write(r.stdout)
+" "'"$MULTI_FILE"'"
+'
+
+if [[ -f "$MULTI_FILE" ]]; then
+  # Add a new key
+  rc="$(run generate new_secret --file "$MULTI_FILE" --type token --length 16)"
+  if [[ "$rc" -eq 0 ]]; then
+    decrypted="$(sops -d "$MULTI_FILE" 2>/dev/null)"
+    has_db="$(echo "$decrypted" | grep -c 'db_password: original_pw')"
+    has_cert="$(echo "$decrypted" | grep -c 'BEGIN CERTIFICATE')"
+    has_api="$(echo "$decrypted" | grep -c 'api_key: hex_token_abc123')"
+    has_new="$(echo "$decrypted" | grep -c 'new_secret:')"
+    if [[ "$has_db" -ge 1 ]] && [[ "$has_cert" -ge 1 ]] && [[ "$has_api" -ge 1 ]] && [[ "$has_new" -ge 1 ]]; then
+      # Now rotate an existing key and re-check
+      rc2="$(run generate db_password --file "$MULTI_FILE" --rotate)"
+      if [[ "$rc2" -eq 0 ]]; then
+        dec2="$(sops -d "$MULTI_FILE" 2>/dev/null)"
+        cert_ok="$(echo "$dec2" | grep -c 'BEGIN CERTIFICATE')"
+        api_ok="$(echo "$dec2" | grep -c 'api_key: hex_token_abc123')"
+        new_ok="$(echo "$dec2" | grep -c 'new_secret:')"
+        db_changed="$(echo "$dec2" | grep 'db_password:' | grep -cv 'original_pw')"
+        if [[ "$cert_ok" -ge 1 ]] && [[ "$api_ok" -ge 1 ]] && [[ "$new_ok" -ge 1 ]] && [[ "$db_changed" -ge 1 ]]; then
+          ok 13 "multi-line values and multiple keys preserved after generate+rotate"
+        else
+          bad 13 "multi-line preservation after rotate" "cert=$cert_ok api=$api_ok new=$new_ok db_changed=$db_changed"
+        fi
+      else
+        bad 13 "multi-line preservation" "rotate failed: $rc2"
+      fi
+    else
+      bad 13 "multi-line preservation" "db=$has_db cert=$has_cert api=$has_api new=$has_new"
+    fi
+  else
+    bad 13 "multi-line preservation" "generate exit $rc"
+  fi
+else
+  bad 13 "multi-line preservation" "seed file not created"
+fi
+
+# ═════════════════════════════════════════════════════════════════════════════
 # Summary
 # ═════════════════════════════════════════════════════════════════════════════
 echo ""
 echo "──────────────────────────────"
-echo "Secret generate tests: $pass passed, $fail failed (of 12)"
+echo "Secret generate tests: $pass passed, $fail failed (of 13)"
 echo "──────────────────────────────"
 [[ "$fail" -eq 0 ]]

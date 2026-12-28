@@ -10,6 +10,13 @@
 - name: Base hardening — all hosts
   hosts: all
   become: true
+  pre_tasks:
+    - name: Load SOPS-encrypted secrets (breakglass)
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
+      no_log: true
+      tags: [always]
+      when: inventory_hostname in groups.get('server', [])
   roles:
     - debian-base
 

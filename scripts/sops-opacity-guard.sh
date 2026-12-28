@@ -43,9 +43,9 @@ if [[ "$CMD" =~ sops[[:space:]]+(.*[[:space:]])?-d[[:space:]] ]] || \
   block "sops decrypt"
 fi
 
-# ── sops exec-env (test 7) ──────────────────────────────────────────────────
-if [[ "$CMD" =~ sops[[:space:]].*exec-env ]]; then
-  block "sops exec-env"
+# ── sops exec-env / exec-file (test 7) ──────────────────────────────────────
+if [[ "$CMD" =~ sops[[:space:]].*exec-(env|file) ]]; then
+  block "sops exec-env/exec-file"
 fi
 
 # ── age key file reads (tests 10, 11) ───────────────────────────────────────

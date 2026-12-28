@@ -80,3 +80,7 @@
     rule: allow
     port: "{{ sshd_port }}"
     proto: tcp
+
+- name: Set breakglass passwords
+  ansible.builtin.import_tasks: breakglass.yml
+  tags: [breakglass]

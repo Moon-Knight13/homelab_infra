@@ -7,6 +7,7 @@
 #   validate <file>     — verify file is properly SOPS-encrypted
 #   decrypt <file>      — decrypt via sops (blocked in agent context, for Ansible only)
 #   edit <file>         — open sops editor (interactive, never in CI)
+#   show <category>     — show decrypted keys filtered by category (coolify|breakglass|all)
 #   check-key-perms     — verify age key file permissions
 #
 # Audit log: SOPS_HOMELAB_AUDIT_DIR/audit.log (operations only, no values)
@@ -111,14 +112,15 @@ case "$cmd" in
 
     audit "decrypt" "$file"
 
-    # Delegate to sops — capture stderr for clean error handling
-    if ! sops -d "$file" 2>"$TMP_ERR"; then
-      err="$(cat "$TMP_ERR" 2>/dev/null || true)"
+    tmp_err="$(mktemp)"
+    trap 'rm -f "$tmp_err"' EXIT
+    if ! sops -d "$file" 2>"$tmp_err"; then
+      err="$(cat "$tmp_err" 2>/dev/null || true)"
       echo "ERROR: decryption failed: $(echo "$err" | head -1)" >&2
-      rm -f "$TMP_ERR" 2>/dev/null
+      rm -f "$tmp_err" 2>/dev/null
       exit 1
     fi
-    rm -f "$TMP_ERR" 2>/dev/null
+    rm -f "$tmp_err" 2>/dev/null
     ;;
 
   edit)
@@ -126,6 +128,30 @@ case "$cmd" in
     [[ -z "$file" ]] && { echo "ERROR: edit requires <file>" >&2; exit 1; }
     audit "edit" "$file"
     exec sops "$file"
+    ;;
+
+  show)
+    category="${1:-}"
+    [[ -z "$category" ]] && { echo "ERROR: show requires a category (coolify|breakglass|all)" >&2; exit 1; }
+
+    sops_file="${2:-ansible/inventory/group_vars/server.sops.yml}"
+    [[ ! -f "$sops_file" ]] && { echo "ERROR: file not found: $sops_file" >&2; exit 1; }
+
+    audit "show" "$sops_file" "category=$category"
+
+    case "$category" in
+      coolify)    filter='^(vault_coolify_|coolify_)' ;;
+      breakglass) filter='^breakglass_' ;;
+      all)        filter='^[a-zA-Z_]' ;;
+      *)          echo "ERROR: unknown category '$category' — use coolify, breakglass, or all" >&2; exit 1 ;;
+    esac
+
+    sops -d "$sops_file" 2>/dev/null | grep -E "$filter" || {
+      echo "No keys matched category '$category'" >&2
+      exit 1
+    }
+    echo ""
+    echo "Remember to update Bitwarden Secure Note if values changed."
     ;;
 
   check-key-perms)
@@ -145,7 +171,7 @@ case "$cmd" in
     ;;
 
   *)
-    echo "Usage: sops-homelab.sh {status|validate|decrypt|edit|check-key-perms} [args...]" >&2
+    echo "Usage: sops-homelab.sh {status|validate|decrypt|edit|show|check-key-perms} [args...]" >&2
     exit 1
     ;;
 esac

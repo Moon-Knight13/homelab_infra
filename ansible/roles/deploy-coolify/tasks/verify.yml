@@ -8,6 +8,7 @@
     return_content: true
     status_code: 200
   register: api_response
+  no_log: true
 
 - name: Verify localhost server is reachable
   ansible.builtin.assert:
@@ -22,4 +23,4 @@
       - "Coolify {{ coolify_version }} deployed"
       - "UI: http://{{ ansible_host }}:{{ coolify_port_http }}"
       - "API: enabled, {{ api_response.json | length }} server(s)"
-      - "Admin: {{ coolify_admin_email }}"
+  no_log: true

@@ -1,0 +1,14 @@
+---
+- name: Set breakglass root password
+  ansible.builtin.user:
+    name: root
+    password: "{{ breakglass_root_password | password_hash('sha512') }}"
+  no_log: true
+  when: breakglass_root_password is defined
+
+- name: Set breakglass deploy password
+  ansible.builtin.user:
+    name: deploy
+    password: "{{ breakglass_deploy_password | password_hash('sha512') }}"
+  no_log: true
+  when: breakglass_deploy_password is defined

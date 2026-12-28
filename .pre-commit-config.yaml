@@ -44,6 +44,12 @@ repos:
         files: ^\.github/CODEOWNERS$
         pass_filenames: false
 
+      - id: sops-encryption-check
+        name: SOPS files are encrypted
+        entry: scripts/sops-precommit-checks.sh
+        language: script
+        files: (\.sops\.yml$|keys\.txt$|AGE-SECRET-KEY)
+
       # CLAUDE.md requires docs/explainer/index.html to be updated in the same
       # change when the architecture, routing, security gates, or component set
       # move. That rule was prose, so it held only when someone remembered it —

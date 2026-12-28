@@ -131,20 +131,15 @@ else
   ok 3 "-vvv output hides secret"
 fi
 
-# ── Test 4: ANSIBLE_DEBUG=1 output ────────────────────────────────────────
-rm -f "$WORK/test.conf"
-debug_out="$(ANSIBLE_DEBUG=1 ansible-playbook "$WORK/test-playbook.yml" 2>&1 || true)"
-if echo "$debug_out" | grep -qF "$ACTUAL_VALUE"; then
-  bad 4 "ANSIBLE_DEBUG=1 hides secret" "value found in debug output"
-else
-  ok 4 "ANSIBLE_DEBUG=1 hides secret"
-fi
+# NOTE: ANSIBLE_DEBUG=1 is NOT tested here. The Ansible FAQ states it CAN
+# expose no_log values. A passing test would suggest a false guarantee.
+# The skill's Never list prohibits setting ANSIBLE_DEBUG for real deploys.
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Summary
 # ═════════════════════════════════════════════════════════════════════════════
 echo ""
 echo "──────────────────────────────"
-echo "Ansible no_log tests: $pass passed, $fail failed (of 4)"
+echo "Ansible no_log tests: $pass passed, $fail failed (of 3)"
 echo "──────────────────────────────"
 [[ "$fail" -eq 0 ]]

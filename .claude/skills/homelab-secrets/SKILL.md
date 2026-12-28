@@ -33,11 +33,15 @@ rendered content.
 
 ### Does -vvv or ANSIBLE_DEBUG leak no_log values?
 
-No. When `no_log: true` is set, Ansible replaces the entire result with
-`"censored"` before any callback sees it, including `-vvv` and `ANSIBLE_DEBUG=1`.
-Source: Ansible FAQ "How do I keep secret data in my playbook" and confirmed by
-`tests/test-ansible-nolog.sh`. Caveat: `ANSIBLE_DISPLAY_ARGS_TO_STDOUT=True`
-(off by default) would show task arguments; keep the default.
+`-vvv`: No. When `no_log: true` is set, Ansible replaces the entire result with
+`"censored"` before callbacks see it. Verified by `tests/test-ansible-nolog.sh`.
+
+`ANSIBLE_DEBUG=1`: **Yes, it can.** The Ansible FAQ states: "the use of the
+no_log attribute does not prevent data from being shown when debugging Ansible
+itself via the ANSIBLE_DEBUG environment variable." The logging docs confirm this.
+
+`ANSIBLE_DISPLAY_ARGS_TO_STDOUT=True` (off by default) would also show task
+arguments. Keep both defaults.
 
 ## Never
 
@@ -46,6 +50,7 @@ Source: Ansible FAQ "How do I keep secret data in my playbook" and confirmed by
 - Put a secret value in a command-line argument, commit message, or PR body.
 - Run `sops-homelab.sh show`, `decrypt`, or `edit` — these require an interactive
   terminal and are operator-only.
+- Set `ANSIBLE_DEBUG=1` or `ANSIBLE_DISPLAY_ARGS_TO_STDOUT=True` for real deploys.
 - Store a secret in a non-SOPS file or an environment variable in the repo.
 
 ## PR checklist for changes touching secrets
@@ -57,11 +62,13 @@ Source: Ansible FAQ "How do I keep secret data in my playbook" and confirmed by
 - [ ] Registered results from secret tasks are not passed to `debug:`.
 - [ ] `server.sops.yml` key list reviewed — any new key has a matching `no_log` task.
 - [ ] Loops over secrets have `no_log: true` on the looping task.
-- [ ] No `ANSIBLE_DISPLAY_ARGS_TO_STDOUT` set in playbook, inventory, or env.
+- [ ] No `ANSIBLE_DEBUG=1` or `ANSIBLE_DISPLAY_ARGS_TO_STDOUT` set in playbook, inventory, or env.
 
-Reliable static detection is limited to `community.sops` load_vars tasks (CI
-tests 21/22 check these). Whether an arbitrary task "handles a secret" depends on
-data flow that a grep cannot trace. Use this checklist for manual review.
+CI static detection covers `community.sops.load_vars` tasks (tests 21/22) and
+tasks referencing variables defined in `server.sops.yml` or mapped via role
+defaults (`tests/test-nolog-audit.sh`). Whether an arbitrary task handles a
+secret through Jinja2 filters or variable indirection depends on data flow that
+a grep cannot trace. Use this checklist for manual review of those cases.
 
 ## Limits
 

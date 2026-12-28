@@ -1,11 +1,15 @@
 ---
 - name: validate nftables config
   ansible.builtin.command:
-    cmd: nft -c -f /etc/nftables.conf
+    cmd: nft -c -f {{ nftables_config_dir }}/{{ nftables_config_file }}
   changed_when: false
 
 - name: reload nftables
   ansible.builtin.shell:
     cmd: |
-      nft delete table inet docker_filter 2>/dev/null; nft -f {{ nftables_config_dir }}/{{ nftables_config_file }}
+      {
+        echo 'table inet docker_filter'
+        echo 'delete table inet docker_filter'
+        cat {{ nftables_config_dir }}/{{ nftables_config_file }}
+      } | nft -f -
   changed_when: true

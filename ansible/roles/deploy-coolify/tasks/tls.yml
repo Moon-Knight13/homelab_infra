@@ -40,23 +40,54 @@
       {{ [coolify_tls_domain, '*.' + coolify_tls_domain]
          + (coolify_tls_ip_sans | default([]) | map('string') | list) }}
 
-- name: Check if cert exists with correct SANs
+- name: Read current certificate SANs
   ansible.builtin.shell:
     cmd: >-
       openssl x509 -in {{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}.pem
-      -noout -ext subjectAltName 2>/dev/null
+      -noout -text 2>/dev/null | grep -A1 'Subject Alternative Name'
     executable: /bin/bash
-  register: cert_sans
+  register: cert_sans_raw
   failed_when: false
   changed_when: false
 
-- name: Determine if cert needs regeneration
+- name: Check all required SANs are present
   ansible.builtin.set_fact:
     _coolify_tls_regen: >-
-      {{ cert_sans.rc != 0
-         or (coolify_tls_ip_sans | default([]) | length > 0
-             and 'IP Address:' + (coolify_tls_ip_sans | first | string)
-                 not in cert_sans.stdout | default('')) }}
+      {{ cert_sans_raw.rc != 0
+         or (_coolify_tls_names | select('match', '^\d')
+             | reject('search', 'IP Address:' ~ _item_placeholder)
+             | list | length > 0
+             if false else
+             _coolify_tls_names | map('regex_replace', '^\*\.', 'wildcard-check-')
+             | difference(
+                 (cert_sans_raw.stdout | default(''))
+                 | regex_findall('DNS:([^,\s]+)')
+                 | map('regex_replace', '^\*\.', 'wildcard-check-')
+                 | list
+                 + (cert_sans_raw.stdout | default(''))
+                 | regex_findall('IP Address:([^,\s]+)')
+                 | list
+               )
+             | length > 0
+            ) }}
+
+- name: Determine cert regeneration (simple check)
+  ansible.builtin.shell:
+    cmd: |
+      cert="{{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}.pem"
+      [ ! -f "$cert" ] && echo "REGEN" && exit 0
+      sans=$(openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -A1 'Subject Alternative Name' || true)
+      {% for name in _coolify_tls_names %}
+      {% if name | regex_search('^\d') %}
+      echo "$sans" | grep -q "IP Address:{{ name }}" || { echo "REGEN"; exit 0; }
+      {% else %}
+      echo "$sans" | grep -q "DNS:{{ name }}" || { echo "REGEN"; exit 0; }
+      {% endif %}
+      {% endfor %}
+      echo "OK"
+    executable: /bin/bash
+  register: cert_check
+  changed_when: false
 
 - name: Generate certificate with domain and IP SANs
   ansible.builtin.command:
@@ -67,9 +98,8 @@
       {{ _coolify_tls_names | join(' ') }}
   environment:
     CAROOT: "{{ coolify_tls_ca_root }}"
-  when: _coolify_tls_regen | bool
+  when: "'REGEN' in cert_check.stdout"
   changed_when: true
-  notify: restart coolify
 
 - name: Restrict certificate key permissions
   ansible.builtin.file:
@@ -84,26 +114,39 @@
     state: directory
     mode: "0755"
 
-- name: Deploy Traefik TLS configuration
+- name: Deploy Traefik TLS certificate configuration
   ansible.builtin.template:
     src: traefik-tls.yml.j2
     dest: "{{ coolify_data_dir }}/proxy/dynamic/tls-certificates.yml"
     mode: "0644"
-  notify: restart coolify
 
-- name: Set Coolify FQDN for HTTPS access through proxy
+- name: Deploy Traefik Coolify UI router
+  ansible.builtin.template:
+    src: coolify-ui-router.yml.j2
+    dest: "{{ coolify_data_dir }}/proxy/dynamic/coolify-ui-router.yml"
+    mode: "0644"
+
+- name: Remove Coolify-generated proxy config (we provide our own)
+  ansible.builtin.file:
+    path: "{{ coolify_data_dir }}/proxy/dynamic/coolify.yaml"
+    state: absent
+
+- name: Verify Coolify FQDN is unset (prevents conflicting generated config)
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec coolify php artisan tinker
+      --execute="echo InstanceSettings::first()->fqdn ?? 'NULL';"
+  register: fqdn_check
+  changed_when: false
+
+- name: Clear Coolify FQDN if set
   ansible.builtin.shell:
     cmd: >-
       docker exec coolify php artisan tinker --execute="
       use App\Models\InstanceSettings;
       \$s = InstanceSettings::first();
-      \$want = 'https://{{ coolify_tls_domain }}';
-      if (\$s->fqdn !== \$want) {
-          \$s->fqdn = \$want;
-          \$s->save();
-          echo 'FQDN_SET';
-      } else {
-          echo 'FQDN_OK';
-      }"
-  register: fqdn_output
-  changed_when: "'FQDN_SET' in fqdn_output.stdout"
+      \$s->fqdn = null;
+      \$s->save();
+      echo 'FQDN_CLEARED';"
+  when: "fqdn_check.stdout | trim not in ['NULL', 'null', '']"
+  changed_when: true

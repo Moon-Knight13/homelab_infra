@@ -11,12 +11,6 @@
   hosts: all
   become: true
   pre_tasks:
-    - name: Load server group vars (not auto-discovered with overlay inventory)
-      ansible.builtin.include_vars:
-        file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.yml"
-      tags: [always]
-      when: inventory_hostname in groups.get('server', [])
-
     - name: Load SOPS-encrypted secrets (breakglass)
       community.sops.load_vars:
         file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
@@ -31,7 +25,8 @@
   become: true
   roles:
     - docker-host
-    - nftables-docker
+    - role: nftables-docker
+      tags: [nftables-docker]
 
 - name: Coolify PaaS — server only
   hosts: server

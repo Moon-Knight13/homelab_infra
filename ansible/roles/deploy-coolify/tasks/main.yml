@@ -1,30 +1,36 @@
 ---
 - name: Teardown Coolify
-  ansible.builtin.include_tasks: teardown.yml
+  ansible.builtin.import_tasks: teardown.yml
   tags: [teardown, never]
 
 - name: Install Coolify
-  ansible.builtin.include_tasks: install.yml
+  ansible.builtin.import_tasks: install.yml
   tags: [install]
 
 - name: Bootstrap Coolify
-  ansible.builtin.include_tasks: bootstrap.yml
+  ansible.builtin.import_tasks: bootstrap.yml
   tags: [bootstrap]
 
 - name: Configure Coolify instance settings
-  ansible.builtin.include_tasks: configure.yml
+  ansible.builtin.import_tasks: configure.yml
   tags: [configure]
 
 - name: Set up mkcert TLS for Traefik proxy
-  ansible.builtin.include_tasks: tls.yml
+  ansible.builtin.include_tasks:
+    file: tls.yml
+    apply:
+      tags: [tls]
   tags: [tls]
   when: coolify_tls_enabled
 
 - name: Configure Coolify instance backup
-  ansible.builtin.include_tasks: backup.yml
+  ansible.builtin.include_tasks:
+    file: backup.yml
+    apply:
+      tags: [backup]
   tags: [backup]
   when: coolify_backup_enabled
 
 - name: Verify Coolify
-  ansible.builtin.include_tasks: verify.yml
+  ansible.builtin.import_tasks: verify.yml
   tags: [verify]

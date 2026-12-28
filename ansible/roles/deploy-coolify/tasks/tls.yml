@@ -38,40 +38,10 @@
   ansible.builtin.set_fact:
     _coolify_tls_names: >-
       {{ [coolify_tls_domain, '*.' + coolify_tls_domain]
+         + ([coolify_tls_ui_host] if coolify_tls_ui_host | default('') and coolify_tls_ui_host != coolify_tls_domain else [])
          + (coolify_tls_ip_sans | default([]) | map('string') | list) }}
 
-- name: Read current certificate SANs
-  ansible.builtin.shell:
-    cmd: >-
-      openssl x509 -in {{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}.pem
-      -noout -text 2>/dev/null | grep -A1 'Subject Alternative Name'
-    executable: /bin/bash
-  register: cert_sans_raw
-  failed_when: false
-  changed_when: false
-
-- name: Check all required SANs are present
-  ansible.builtin.set_fact:
-    _coolify_tls_regen: >-
-      {{ cert_sans_raw.rc != 0
-         or (_coolify_tls_names | select('match', '^\d')
-             | reject('search', 'IP Address:' ~ _item_placeholder)
-             | list | length > 0
-             if false else
-             _coolify_tls_names | map('regex_replace', '^\*\.', 'wildcard-check-')
-             | difference(
-                 (cert_sans_raw.stdout | default(''))
-                 | regex_findall('DNS:([^,\s]+)')
-                 | map('regex_replace', '^\*\.', 'wildcard-check-')
-                 | list
-                 + (cert_sans_raw.stdout | default(''))
-                 | regex_findall('IP Address:([^,\s]+)')
-                 | list
-               )
-             | length > 0
-            ) }}
-
-- name: Determine cert regeneration (simple check)
+- name: Check all required SANs in existing cert
   ansible.builtin.shell:
     cmd: |
       cert="{{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}.pem"
@@ -126,27 +96,11 @@
     dest: "{{ coolify_data_dir }}/proxy/dynamic/coolify-ui-router.yml"
     mode: "0644"
 
-- name: Remove Coolify-generated proxy config (we provide our own)
-  ansible.builtin.file:
-    path: "{{ coolify_data_dir }}/proxy/dynamic/coolify.yaml"
-    state: absent
-
-- name: Verify Coolify FQDN is unset (prevents conflicting generated config)
+- name: Fail if Coolify FQDN is set (conflicts with our Traefik config)
   ansible.builtin.shell:
     cmd: >-
       docker exec coolify php artisan tinker
-      --execute="echo InstanceSettings::first()->fqdn ?? 'NULL';"
+      --execute="use App\Models\InstanceSettings; \$f = InstanceSettings::first()->fqdn; echo \$f === null ? 'UNSET' : 'SET:' . \$f;"
   register: fqdn_check
   changed_when: false
-
-- name: Clear Coolify FQDN if set
-  ansible.builtin.shell:
-    cmd: >-
-      docker exec coolify php artisan tinker --execute="
-      use App\Models\InstanceSettings;
-      \$s = InstanceSettings::first();
-      \$s->fqdn = null;
-      \$s->save();
-      echo 'FQDN_CLEARED';"
-  when: "fqdn_check.stdout | trim not in ['NULL', 'null', '']"
-  changed_when: true
+  failed_when: "'SET:' in fqdn_check.stdout"

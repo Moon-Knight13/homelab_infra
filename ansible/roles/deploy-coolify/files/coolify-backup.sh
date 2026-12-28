@@ -16,12 +16,12 @@ DB_CONTAINER="${COOLIFY_DB_CONTAINER:-coolify-db}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 ARCHIVE="${BACKUP_DIR}/coolify-${TIMESTAMP}.tar.gz"
 DUMP_FILE="${BACKUP_DIR}/.coolify-db-${TIMESTAMP}.sql"
-CONTAINER_DUMP=""
+CONTAINER_DUMP_DIR=""
 
 cleanup() {
     rm -f "${ARCHIVE}" "${DUMP_FILE}"
-    if [ -n "${CONTAINER_DUMP}" ]; then
-        docker exec "${DB_CONTAINER}" rm -f "${CONTAINER_DUMP}" 2>/dev/null || true
+    if [ -n "${CONTAINER_DUMP_DIR}" ]; then
+        docker exec "${DB_CONTAINER}" rm -rf "${CONTAINER_DUMP_DIR}" 2>/dev/null || true
     fi
 }
 
@@ -29,8 +29,10 @@ trap cleanup EXIT
 
 # --- 1. Postgres dump ---
 # docker exec runs as root; pg_dump connects via local socket with trust auth.
-# mktemp inside the container gives a unique path, avoiding collisions.
-CONTAINER_DUMP=$(docker exec "${DB_CONTAINER}" mktemp /tmp/coolify-dump-XXXXXX.sql)
+# BusyBox mktemp (postgres:*-alpine) rejects a suffix after the template X's,
+# so create a temp dir instead and put the dump file inside it.
+CONTAINER_DUMP_DIR=$(docker exec "${DB_CONTAINER}" mktemp -d /tmp/coolify-dump-XXXXXX)
+CONTAINER_DUMP="${CONTAINER_DUMP_DIR}/dump.sql"
 
 if ! docker exec "${DB_CONTAINER}" pg_dump -U coolify -Fc -f "${CONTAINER_DUMP}" coolify 2>&1; then
     echo "BACKUP FAILED: pg_dump error" >&2
@@ -42,8 +44,8 @@ if ! docker cp "${DB_CONTAINER}:${CONTAINER_DUMP}" "${DUMP_FILE}" 2>&1; then
     exit 1
 fi
 
-docker exec "${DB_CONTAINER}" rm -f "${CONTAINER_DUMP}"
-CONTAINER_DUMP=""
+docker exec "${DB_CONTAINER}" rm -rf "${CONTAINER_DUMP_DIR}"
+CONTAINER_DUMP_DIR=""
 
 # --- 2. Archive data directory + database dump ---
 # --exclude before the path operand, so it takes effect.

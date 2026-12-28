@@ -29,6 +29,7 @@ coolify_allowed_ips: ""  # Set in inventory (group_vars/server.yml)
 # --- TLS (mkcert) ---
 coolify_tls_enabled: false
 coolify_tls_domain: "home.lab"
+coolify_tls_ui_host: "coolify.home.lab"
 coolify_tls_ca_root: "/root/.local/share/mkcert"
 coolify_tls_cert_dir: "{{ coolify_data_dir }}/proxy/dynamic"
 # IP SANs added to the certificate so HTTPS works before DNS exists.

@@ -4,26 +4,30 @@
 #   - old dport rules fail after DNAT
 #   - new ct original proto-dst rules allow/drop correctly
 #   - fresh load (boot) behaves the same
-# Requires: docker, ansible (for template rendering), nft-test-img image.
-# Excluded from CI — needs Docker and --privileged.
+# Requires: docker, python3+jinja2.  Excluded from CI — needs --privileged.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="${1:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 TEMPLATE="${REPO_DIR}/ansible/roles/nftables-docker/templates/docker-filter.nft.j2"
 
-PASS=0
-FAIL=0
-TOTAL=0
+PASS=0; FAIL=0; TOTAL=0
 pass() { PASS=$((PASS + 1)); TOTAL=$((TOTAL + 1)); echo "PASS [$TOTAL] $1"; }
 fail() { FAIL=$((FAIL + 1)); TOTAL=$((TOTAL + 1)); echo "FAIL [$TOTAL] $1"; }
 
+ID=$$
 WORK=$(mktemp -d)
 cleanup() {
-    docker rm -f nft-test-fw 2>/dev/null || true
+    docker rm -f "nft-fw-${ID}" 2>/dev/null || true
 }
 trap cleanup EXIT
 cleanup
+
+# Build nft-test-img if missing
+if ! docker image inspect nft-test-img >/dev/null 2>&1; then
+    echo "Building nft-test-img..."
+    docker build -t nft-test-img -f "${SCRIPT_DIR}/Dockerfile.nft-test" "${SCRIPT_DIR}" >/dev/null 2>&1
+fi
 
 # --- Render the template through Ansible ---
 python3 -c "
@@ -72,7 +76,7 @@ table inet docker_filter {
 EOF
 
 # --- Run tests inside a privileged container ---
-results=$(docker run --rm --name nft-test-fw \
+results=$(docker run --rm --name "nft-fw-${ID}" \
     --privileged --network none \
     -v "${OLD_RULES}:/rules/old.nft:ro" \
     -v "${NEW_RULES}:/rules/new.nft:ro" \

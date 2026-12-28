@@ -15,12 +15,17 @@
     group: root
     mode: "0700"
 
+- name: Check if root crontab exists
+  ansible.builtin.stat:
+    path: /var/spool/cron/crontabs/root
+  register: root_crontab
+
 - name: Remove unlabelled duplicate backup cron line
   ansible.builtin.lineinfile:
     path: /var/spool/cron/crontabs/root
     state: absent
     regexp: '^30 2 \* \* \* /usr/bin/tar czf .*/coolify-.*\.tar\.gz -C / data/coolify --exclude=data/coolify/backups && /usr/bin/find .* -delete$'
-  failed_when: false
+  when: root_crontab.stat.exists
 
 - name: Remove old labelled backup cron entry
   ansible.builtin.cron:

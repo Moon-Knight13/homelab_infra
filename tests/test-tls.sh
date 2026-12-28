@@ -1,176 +1,130 @@
 #!/usr/bin/env bash
 # Test TLS configuration with Traefik 3.8.3, throwaway CA, stub backends.
-# Verifies: HTTPS by domain, HTTPS by IP, cert verification (not -k),
-# HTTP redirects to HTTPS, /app/ and /terminal/ws routes.
+# Verifies HTTPS by domain (coolify.home.lab), by wildcard parent (home.lab),
+# by IP, cert verification (not -k), HTTP→HTTPS redirect, /app/ and /terminal/ws.
+# Requires: mkcert, docker, python3+jinja2.  Excluded from CI.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_DIR="${1:?Usage: $0 <repo-root>}"
+REPO_DIR="${1:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 
-PASS=0
-FAIL=0
-TOTAL=0
+PASS=0; FAIL=0; TOTAL=0
 pass() { PASS=$((PASS + 1)); TOTAL=$((TOTAL + 1)); echo "PASS [$TOTAL] $1"; }
 fail() { FAIL=$((FAIL + 1)); TOTAL=$((TOTAL + 1)); echo "FAIL [$TOTAL] $1"; }
 
-NET=tls-test-net
+# Test-network addresses — Docker bridge, not deployment reality
+TRAEFIK_IP="172.28.0.10"  # leak-scan:allow
+BACKEND_IP="172.28.0.20"  # leak-scan:allow
+REVERB_IP="172.28.0.21"   # leak-scan:allow
+TERMINAL_IP="172.28.0.22" # leak-scan:allow
+SUBNET="172.28.0.0/24"    # leak-scan:allow
+UI_HOST="coolify.home.lab"
+WILDCARD="home.lab"
+NET="tls-test-$$"
+
+for tool in mkcert docker python3; do
+    command -v "$tool" >/dev/null 2>&1 || { echo "SKIP: $tool not installed"; exit 0; }
+done
+
+WORK=$(mktemp -d)
 cleanup() {
-    docker rm -f tls-traefik tls-backend tls-reverb tls-terminal 2>/dev/null || true
+    docker rm -f "tls-traefik-$$" "tls-backend-$$" "tls-reverb-$$" "tls-terminal-$$" 2>/dev/null || true
     docker network rm "$NET" 2>/dev/null || true
 }
 trap cleanup EXIT
 cleanup
 
-# --- Generate throwaway CA and cert with mkcert ---
-export CAROOT="${SCRIPT_DIR}/ca"
-mkdir -p "$CAROOT"
-# Check if mkcert is available
-if ! command -v mkcert >/dev/null 2>&1; then
-    echo "SKIP: mkcert not installed locally, cannot test TLS"
-    exit 0
-fi
+# --- Throwaway CA (CAROOT only, never -install) ---
+export CAROOT="${WORK}/ca"
+mkdir -p "$CAROOT" "${WORK}/certs"
+mkcert -cert-file "${WORK}/certs/cert.pem" \
+       -key-file "${WORK}/certs/key.pem" \
+       "$WILDCARD" "*.$WILDCARD" "$UI_HOST" "$TRAEFIK_IP" 2>/dev/null
 
-mkcert -install 2>/dev/null || true
-CERT_DIR="${SCRIPT_DIR}/certs"
-mkdir -p "$CERT_DIR"
-mkcert -cert-file "$CERT_DIR/home.lab.pem" \
-       -key-file "$CERT_DIR/home.lab-key.pem" \
-       "home.lab" "*.home.lab" "172.28.0.10" \ # leak-scan:allow
-       2>/dev/null
+# --- Render templates ---
+DYN="${WORK}/dynamic"
+mkdir -p "$DYN"
 
-# --- Render the template with Ansible ---
-DYNAMIC_DIR="${SCRIPT_DIR}/dynamic"
-mkdir -p "$DYNAMIC_DIR"
-
-# Render coolify-ui-router.yml.j2
 python3 -c "
 from jinja2 import Template
-import sys
-tmpl = open('${REPO_DIR}/ansible/roles/deploy-coolify/templates/coolify-ui-router.yml.j2').read()
-t = Template(tmpl)
+t = Template(open('${REPO_DIR}/ansible/roles/deploy-coolify/templates/coolify-ui-router.yml.j2').read())
 print(t.render(
-    coolify_tls_domain='home.lab',
-    coolify_tls_ip_sans=['172.28.0.10'], # leak-scan:allow
+    coolify_tls_domain='${WILDCARD}',
+    coolify_tls_ui_host='${UI_HOST}',
+    coolify_tls_ip_sans=['${TRAEFIK_IP}'],
 ))
-" > "$DYNAMIC_DIR/coolify-ui-router.yml"
+" > "$DYN/coolify-ui-router.yml"
 
-# Render traefik-tls.yml.j2
 python3 -c "
 from jinja2 import Template
-tmpl = open('${REPO_DIR}/ansible/roles/deploy-coolify/templates/traefik-tls.yml.j2').read()
-t = Template(tmpl)
-print(t.render(
-    coolify_tls_domain='home.lab',
-))
-" > "$DYNAMIC_DIR/tls-certificates.yml"
+t = Template(open('${REPO_DIR}/ansible/roles/deploy-coolify/templates/traefik-tls.yml.j2').read())
+print(t.render(coolify_tls_domain='${WILDCARD}'))
+" > "$DYN/tls-certificates.yml"
 
-# Fix the cert/key paths for the container mount and copy certs into dynamic dir
-sed -i 's|/traefik/dynamic/|/dynamic/|g' "$DYNAMIC_DIR/tls-certificates.yml"
-cp "$CERT_DIR/home.lab.pem" "$CERT_DIR/home.lab-key.pem" "$DYNAMIC_DIR/"
+sed -i "s|/traefik/dynamic/|/dynamic/|g" "$DYN/tls-certificates.yml"
+sed -i "s|http://coolify:8080|http://${BACKEND_IP}:8080|g" "$DYN/coolify-ui-router.yml"
+sed -i "s|http://coolify:6001|http://${REVERB_IP}:6001|g"  "$DYN/coolify-ui-router.yml"
+sed -i "s|http://coolify:6002|http://${TERMINAL_IP}:6002|g" "$DYN/coolify-ui-router.yml"
+cp "${WORK}/certs/cert.pem" "$DYN/${WILDCARD}.pem"
+cp "${WORK}/certs/key.pem"  "$DYN/${WILDCARD}-key.pem"
 
-# --- Traefik static config ---
-cat > "${SCRIPT_DIR}/traefik.yml" <<'EOF'
+cat > "${WORK}/traefik.yml" <<'EOF'
 entryPoints:
-  http:
-    address: ":80"
-  https:
-    address: ":443"
-    http:
-      tls: {}
+  http:  { address: ":80" }
+  https: { address: ":443", http: { tls: {} } }
 providers:
-  file:
-    directory: /dynamic
-    watch: true
-log:
-  level: WARN
+  file: { directory: /dynamic, watch: true }
+log: { level: WARN }
 EOF
 
-# --- Create Docker network with known subnet ---
-docker network create --subnet=172.28.0.0/24 "$NET" >/dev/null # leak-scan:allow
+# --- Containers (--rm, PID-unique names) ---
+docker network create --subnet="$SUBNET" "$NET" >/dev/null
 
-# --- Stub backends using Python HTTP server ---
-docker run -d --name tls-backend --network "$NET" \
-    --ip 172.28.0.20 \ # leak-scan:allow
-    python:3-alpine python3 -c "
+for spec in "backend:8080:${BACKEND_IP}" "reverb:6001:${REVERB_IP}" "terminal:6002:${TERMINAL_IP}"; do
+    name="${spec%%:*}"; rest="${spec#*:}"; port="${rest%%:*}"; ip="${rest##*:}"
+    docker run -d --rm --name "tls-${name}-$$" --network "$NET" --ip "$ip" \
+        python:3-alpine python3 -c "
 import http.server
 class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(b'COOLIFY_UI')
+    def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(b'${name^^}')
     def log_message(self, *a): pass
-http.server.HTTPServer(('0.0.0.0', 8080), H).serve_forever()
+http.server.HTTPServer(('0.0.0.0', ${port}), H).serve_forever()
 " >/dev/null
+done
 
-docker run -d --name tls-reverb --network "$NET" \
-    --ip 172.28.0.21 \ # leak-scan:allow
-    python:3-alpine python3 -c "
-import http.server
-class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(b'REVERB_WS')
-    def log_message(self, *a): pass
-http.server.HTTPServer(('0.0.0.0', 6001), H).serve_forever()
-" >/dev/null
-
-docker run -d --name tls-terminal --network "$NET" \
-    --ip 172.28.0.22 \ # leak-scan:allow
-    python:3-alpine python3 -c "
-import http.server
-class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(b'TERMINAL_WS')
-    def log_message(self, *a): pass
-http.server.HTTPServer(('0.0.0.0', 6002), H).serve_forever()
-" >/dev/null
-
-# Fix the service URLs in the router config to use IPs (no Docker DNS in this test)
-sed -i 's|http://coolify:8080|http://172.28.0.20:8080|g' "$DYNAMIC_DIR/coolify-ui-router.yml" # leak-scan:allow
-sed -i 's|http://coolify:6001|http://172.28.0.21:6001|g' "$DYNAMIC_DIR/coolify-ui-router.yml" # leak-scan:allow
-sed -i 's|http://coolify:6002|http://172.28.0.22:6002|g' "$DYNAMIC_DIR/coolify-ui-router.yml" # leak-scan:allow
-
-# --- Traefik ---
-docker run -d --name tls-traefik --network "$NET" \
-    --ip 172.28.0.10 \ # leak-scan:allow
-    -v "${SCRIPT_DIR}/traefik.yml:/etc/traefik/traefik.yml:ro" \
-    -v "${DYNAMIC_DIR}:/dynamic:ro" \
+docker run -d --rm --name "tls-traefik-$$" --network "$NET" --ip "$TRAEFIK_IP" \
+    -v "${WORK}/traefik.yml:/etc/traefik/traefik.yml:ro" \
+    -v "${DYN}:/dynamic:ro" \
     traefik:v3.8.3 >/dev/null 2>&1
 
-sleep 5
+sleep 4
+CA="${CAROOT}/rootCA.pem"
 
-# --- Tests ---
-# HTTPS by domain with cert verification
-r=$(curl -sf --cacert "$CAROOT/rootCA.pem" \
-    --resolve "home.lab:443:172.28.0.10" \ # leak-scan:allow
-    "https://home.lab/" 2>/dev/null) || true
-[ "$r" = "COOLIFY_UI" ] && pass "HTTPS by domain with cert verification" || fail "HTTPS by domain: got '$r'"
+# --- Assertions ---
+r=$(curl -sf --cacert "$CA" --resolve "${UI_HOST}:443:${TRAEFIK_IP}" "https://${UI_HOST}/" 2>/dev/null) || true
+[ "$r" = "BACKEND" ] && pass "HTTPS ${UI_HOST}" || fail "HTTPS ${UI_HOST}: got '$r'"
 
-# HTTPS by IP with cert verification
-r=$(curl -sf --cacert "$CAROOT/rootCA.pem" \
-    "https://172.28.0.10/" 2>/dev/null) || true # leak-scan:allow
-[ "$r" = "COOLIFY_UI" ] && pass "HTTPS by IP with cert verification" || fail "HTTPS by IP: got '$r'"
+r=$(curl -sf --cacert "$CA" "https://${TRAEFIK_IP}/" 2>/dev/null) || true
+[ "$r" = "BACKEND" ] && pass "HTTPS by IP" || fail "HTTPS by IP: got '$r'"
 
-# HTTP redirect to HTTPS
-http_code=$(curl -s -o /dev/null -w '%{http_code}' \
-    --resolve "home.lab:80:172.28.0.10" \ # leak-scan:allow
-    "http://home.lab/" 2>/dev/null) || true
-case "$http_code" in 301|302|307|308) pass "HTTP redirects to HTTPS ($http_code)" ;; *) fail "HTTP redirect: got $http_code" ;; esac
+r=$(curl -sf --cacert "$CA" --resolve "${WILDCARD}:443:${TRAEFIK_IP}" "https://${WILDCARD}/" 2>/dev/null) || true
+[ "$r" = "BACKEND" ] && pass "HTTPS ${WILDCARD}" || fail "HTTPS ${WILDCARD}: got '$r'"
 
-# /app/ route (reverb WebSocket)
-r=$(curl -sf --cacert "$CAROOT/rootCA.pem" \
-    --resolve "home.lab:443:172.28.0.10" \ # leak-scan:allow
-    "https://home.lab/app/test" 2>/dev/null) || true
-[ "$r" = "REVERB_WS" ] && pass "/app/ routes to reverb service" || fail "/app/ route: got '$r'"
+http_code=$(curl -s -o /dev/null -w '%{http_code}' --resolve "${UI_HOST}:80:${TRAEFIK_IP}" "http://${UI_HOST}/" 2>/dev/null) || true
+case "$http_code" in 301|302|307|308) pass "HTTP→HTTPS redirect ($http_code)" ;; *) fail "HTTP redirect: $http_code" ;; esac
 
-# /terminal/ws route
-r=$(curl -sf --cacert "$CAROOT/rootCA.pem" \
-    --resolve "home.lab:443:172.28.0.10" \ # leak-scan:allow
-    "https://home.lab/terminal/ws" 2>/dev/null) || true
-[ "$r" = "TERMINAL_WS" ] && pass "/terminal/ws routes to terminal service" || fail "/terminal/ws route: got '$r'"
+r=$(curl -sf --cacert "$CA" --resolve "${UI_HOST}:443:${TRAEFIK_IP}" "https://${UI_HOST}/app/test" 2>/dev/null) || true
+[ "$r" = "REVERB" ] && pass "/app/ → reverb" || fail "/app/: got '$r'"
 
-# Cert has correct SANs
-sans=$(openssl x509 -in "$CERT_DIR/home.lab.pem" -noout -text 2>/dev/null | grep -A1 'Subject Alternative Name')
-echo "$sans" | grep -q "DNS:home.lab" && pass "cert has DNS:home.lab SAN" || fail "cert missing DNS:home.lab"
-echo "$sans" | grep -q "IP Address:172.28.0.10" && pass "cert has IP:172.28.0.10 SAN" || fail "cert missing IP:172.28.0.10" # leak-scan:allow
+r=$(curl -sf --cacert "$CA" --resolve "${UI_HOST}:443:${TRAEFIK_IP}" "https://${UI_HOST}/terminal/ws" 2>/dev/null) || true
+[ "$r" = "TERMINAL" ] && pass "/terminal/ws → terminal" || fail "/terminal/ws: got '$r'"
+
+sans=$(openssl x509 -in "${WORK}/certs/cert.pem" -noout -text 2>/dev/null | grep -A1 'Subject Alternative Name')
+echo "$sans" | grep -q "DNS:${UI_HOST}"          && pass "cert SAN DNS:${UI_HOST}" || fail "missing DNS:${UI_HOST}"
+echo "$sans" | grep -q "IP Address:${TRAEFIK_IP}" && pass "cert SAN IP:${TRAEFIK_IP}" || fail "missing IP:${TRAEFIK_IP}"
 
 echo ""
 echo "────────────────────────────"
 echo "TLS tests: ${PASS} passed, ${FAIL} failed (of ${TOTAL})"
 echo "────────────────────────────"
-
 [ "$FAIL" -eq 0 ]

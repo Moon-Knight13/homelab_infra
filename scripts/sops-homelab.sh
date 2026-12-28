@@ -78,16 +78,17 @@ case "$cmd" in
     fi
 
     # Check that value fields are encrypted (ENC pattern)
+    has_encrypted_regex=false
+    grep -q 'encrypted_regex' "$file" 2>/dev/null && has_encrypted_regex=true
+
     local_fail=false
     while IFS= read -r line; do
       [[ "$line" =~ ^[[:space:]]*# ]] && continue
       [[ "$line" =~ ^sops: ]] && break
-      # Lines with key: value where value is not ENC[...]
       if [[ "$line" =~ ^[a-zA-Z_][a-zA-Z0-9_]*:[[:space:]] ]]; then
         val="${line#*: }"
         if ! [[ "$val" =~ ^ENC\[AES256_GCM, ]]; then
-          # Check if this is an encrypted_regex file with intentional plaintext
-          if grep -q 'encrypted_regex' "$file" 2>/dev/null; then
+          if [[ "$has_encrypted_regex" == "true" ]]; then
             continue
           fi
           local_fail=true

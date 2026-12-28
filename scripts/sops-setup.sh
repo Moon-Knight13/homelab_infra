@@ -30,7 +30,7 @@ fi
 
 # ── Verify sops version >= 3.11.0 (exec-env log bug fix) ────────────────────
 sops_version="$(sops --version 2>/dev/null | grep -oP '\d+\.\d+\.\d+' | head -1 || echo "0.0.0")"
-IFS='.' read -r major minor patch <<< "$sops_version"
+IFS='.' read -r major minor _patch <<< "$sops_version"
 if [[ "$major" -lt 3 ]] || { [[ "$major" -eq 3 ]] && [[ "$minor" -lt 11 ]]; }; then
   echo "WARNING: sops $sops_version detected. Version >= 3.11.0 required (CVE AIKIDO-2025-10668 fix)." >&2
 fi

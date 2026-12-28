@@ -36,6 +36,9 @@ for file in "$@"; do
     fi
 
     # Check for plaintext values (non-ENC) in key: value lines before sops: block
+    has_encrypted_regex=false
+    grep -q 'encrypted_regex' "$file" 2>/dev/null && has_encrypted_regex=true
+
     in_sops_block=false
     while IFS= read -r line; do
       [[ "$line" =~ ^sops: ]] && in_sops_block=true
@@ -46,8 +49,7 @@ for file in "$@"; do
       if [[ "$line" =~ ^[a-zA-Z_][a-zA-Z0-9_]*:[[:space:]] ]]; then
         val="${line#*: }"
         if ! [[ "$val" =~ ^ENC\[AES256_GCM, ]]; then
-          # Allow if encrypted_regex is used (intentional mixed mode)
-          if grep -q 'encrypted_regex' "$file" 2>/dev/null; then
+          if [[ "$has_encrypted_regex" == "true" ]]; then
             continue
           fi
           echo "BLOCKED: $file contains unencrypted value" >&2

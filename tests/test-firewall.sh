@@ -36,7 +36,7 @@ print(t.render(
         {'port': 443, 'proto': 'tcp', 'comment': 'Coolify proxy'},
         {'port': 53, 'proto': 'udp', 'comment': 'DNS'},
     ],
-    nftables_docker_trusted_sources=['10.5.0.0/24', '10.5.1.0/24'],
+    nftables_docker_trusted_sources=['10.5.0.0/24', '10.5.1.0/24'], # leak-scan:allow
     nftables_docker_trusted_sources_v6=[],
     nftables_docker_allow_egress=True,
     nftables_docker_log_drops=True,
@@ -64,8 +64,8 @@ table inet docker_filter {
         ct state established,related accept
         iifname "docker0" oifname "docker0" accept
         oifname "lo" accept
-        ip saddr 10.5.0.0/24 tcp dport 8000 counter accept
-        ip saddr 10.5.0.0/24 tcp dport 443 counter accept
+        ip saddr 10.5.0.0/24 tcp dport 8000 counter accept # leak-scan:allow
+        ip saddr 10.5.0.0/24 tcp dport 443 counter accept # leak-scan:allow
         counter drop
     }
 }
@@ -85,32 +85,32 @@ set -e
 ip netns add srv
 ip link add br-test type veth peer name srv1
 ip link set srv1 netns srv
-ip addr add 172.18.0.1/24 dev br-test
+ip addr add 172.18.0.1/24 dev br-test # leak-scan:allow
 ip link set br-test up
-ip netns exec srv ip addr add 172.18.0.2/24 dev srv1
+ip netns exec srv ip addr add 172.18.0.2/24 dev srv1 # leak-scan:allow
 ip netns exec srv ip link set srv1 up
 ip netns exec srv ip link set lo up
-ip netns exec srv ip route add default via 172.18.0.1
+ip netns exec srv ip route add default via 172.18.0.1 # leak-scan:allow
 
 ip netns add cli
 ip link add cli0 type veth peer name cli1
 ip link set cli1 netns cli
-ip addr add 10.5.0.1/24 dev cli0
+ip addr add 10.5.0.1/24 dev cli0 # leak-scan:allow
 ip link set cli0 up
-ip netns exec cli ip addr add 10.5.0.100/24 dev cli1
+ip netns exec cli ip addr add 10.5.0.100/24 dev cli1 # leak-scan:allow
 ip netns exec cli ip link set cli1 up
 ip netns exec cli ip link set lo up
-ip netns exec cli ip route add default via 10.5.0.1
+ip netns exec cli ip route add default via 10.5.0.1 # leak-scan:allow
 
 ip netns add bad
 ip link add bad0 type veth peer name bad1
 ip link set bad1 netns bad
-ip addr add 192.168.99.1/24 dev bad0
+ip addr add 192.168.99.1/24 dev bad0 # leak-scan:allow
 ip link set bad0 up
-ip netns exec bad ip addr add 192.168.99.100/24 dev bad1
+ip netns exec bad ip addr add 192.168.99.100/24 dev bad1 # leak-scan:allow
 ip netns exec bad ip link set bad1 up
 ip netns exec bad ip link set lo up
-ip netns exec bad ip route add default via 192.168.99.1
+ip netns exec bad ip route add default via 192.168.99.1 # leak-scan:allow
 
 echo 1 > /proc/sys/net/ipv4/ip_forward
 
@@ -118,14 +118,14 @@ echo 1 > /proc/sys/net/ipv4/ip_forward
 nft add table ip nat
 nft add chain ip nat prerouting "{ type nat hook prerouting priority dstnat; policy accept; }"
 nft add chain ip nat postrouting "{ type nat hook postrouting priority srcnat; policy accept; }"
-nft add rule ip nat prerouting tcp dport 8000 dnat to 172.18.0.2:8080
-nft add rule ip nat prerouting tcp dport 443 dnat to 172.18.0.2:443
-nft add rule ip nat prerouting tcp dport 6001 dnat to 172.18.0.2:6001
-nft add rule ip nat prerouting tcp dport 6002 dnat to 172.18.0.2:6002
-nft add rule ip nat prerouting tcp dport 8080 dnat to 172.18.0.2:8081
-nft add rule ip nat prerouting udp dport 53 dnat to 172.18.0.2:53
-nft add rule ip nat postrouting ip saddr 10.5.0.0/24 masquerade
-nft add rule ip nat postrouting ip saddr 192.168.99.0/24 masquerade
+nft add rule ip nat prerouting tcp dport 8000 dnat to 172.18.0.2:8080 # leak-scan:allow
+nft add rule ip nat prerouting tcp dport 443 dnat to 172.18.0.2:443 # leak-scan:allow
+nft add rule ip nat prerouting tcp dport 6001 dnat to 172.18.0.2:6001 # leak-scan:allow
+nft add rule ip nat prerouting tcp dport 6002 dnat to 172.18.0.2:6002 # leak-scan:allow
+nft add rule ip nat prerouting tcp dport 8080 dnat to 172.18.0.2:8081 # leak-scan:allow
+nft add rule ip nat prerouting udp dport 53 dnat to 172.18.0.2:53 # leak-scan:allow
+nft add rule ip nat postrouting ip saddr 10.5.0.0/24 masquerade # leak-scan:allow
+nft add rule ip nat postrouting ip saddr 192.168.99.0/24 masquerade # leak-scan:allow
 
 # TCP listeners
 ip netns exec srv socat TCP-LISTEN:8080,fork,reuseaddr SYSTEM:"echo OK_8000" &
@@ -138,14 +138,14 @@ ip netns exec srv socat UDP-LISTEN:53,fork,reuseaddr SYSTEM:"echo OK_DNS_UDP" &
 sleep 0.5
 
 # --- Baseline ---
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true # leak-scan:allow
 [ "$r" = "OK_8000" ] && echo "BASELINE_OK" || { echo "BASELINE_FAIL"; exit 1; }
 
 # --- OLD TEMPLATE ---
 echo ""
 echo "=== OLD TEMPLATE ==="
 nft -f /rules/old.nft
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true # leak-scan:allow
 [ "$r" = "OK_8000" ] && echo "OLD_8000_TRUSTED=PASS" || echo "OLD_8000_TRUSTED=BLOCKED"
 nft delete table inet docker_filter
 conntrack -F 2>/dev/null || true
@@ -156,41 +156,41 @@ echo "=== NEW TEMPLATE ==="
 nft -f /rules/new.nft
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true # leak-scan:allow
 [ "$r" = "OK_8000" ] && echo "NEW_8000_TRUSTED=PASS" || echo "NEW_8000_TRUSTED=BLOCKED"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:443" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:443" 2>/dev/null) || true # leak-scan:allow
 [ "$r" = "OK_443" ] && echo "NEW_443_TRUSTED=PASS" || echo "NEW_443_TRUSTED=BLOCKED"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6001" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6001" 2>/dev/null) || true # leak-scan:allow
 [ -z "$r" ] && echo "NEW_6001_TRUSTED=DROPPED" || echo "NEW_6001_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6002" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6002" 2>/dev/null) || true # leak-scan:allow
 [ -z "$r" ] && echo "NEW_6002_TRUSTED=DROPPED" || echo "NEW_6002_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8080" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8080" 2>/dev/null) || true # leak-scan:allow
 [ -z "$r" ] && echo "NEW_8080_TRUSTED=DROPPED" || echo "NEW_8080_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec bad timeout 2 socat - "TCP:192.168.99.1:8000" 2>/dev/null) || true
+r=$(ip netns exec bad timeout 2 socat - "TCP:192.168.99.1:8000" 2>/dev/null) || true # leak-scan:allow
 [ -z "$r" ] && echo "NEW_8000_UNTRUSTED=DROPPED" || echo "NEW_8000_UNTRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec bad timeout 2 socat - "TCP:192.168.99.1:443" 2>/dev/null) || true
+r=$(ip netns exec bad timeout 2 socat - "TCP:192.168.99.1:443" 2>/dev/null) || true # leak-scan:allow
 [ -z "$r" ] && echo "NEW_443_UNTRUSTED=DROPPED" || echo "NEW_443_UNTRUSTED=PASS"
 
 # UDP test: trusted source, allowed port 53
 conntrack -F 2>/dev/null || true
-r=$(echo "QUERY" | ip netns exec cli timeout 2 socat - "UDP:10.5.0.1:53" 2>/dev/null) || true
+r=$(echo "QUERY" | ip netns exec cli timeout 2 socat - "UDP:10.5.0.1:53" 2>/dev/null) || true # leak-scan:allow
 [ -n "$r" ] && echo "NEW_53_UDP_TRUSTED=PASS" || echo "NEW_53_UDP_TRUSTED=BLOCKED"
 
 # UDP test: untrusted source, port 53
 conntrack -F 2>/dev/null || true
-r=$(echo "QUERY" | ip netns exec bad timeout 2 socat - "UDP:192.168.99.1:53" 2>/dev/null) || true
+r=$(echo "QUERY" | ip netns exec bad timeout 2 socat - "UDP:192.168.99.1:53" 2>/dev/null) || true # leak-scan:allow
 [ -z "$r" ] && echo "NEW_53_UDP_UNTRUSTED=DROPPED" || echo "NEW_53_UDP_UNTRUSTED=PASS"
 
 # --- FRESH LOAD ---
@@ -200,19 +200,19 @@ nft delete table inet docker_filter
 conntrack -F 2>/dev/null || true
 nft -f /rules/new.nft
 
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true # leak-scan:allow
 [ "$r" = "OK_8000" ] && echo "RELOAD_8000_TRUSTED=PASS" || echo "RELOAD_8000_TRUSTED=BLOCKED"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6001" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6001" 2>/dev/null) || true # leak-scan:allow
 [ -z "$r" ] && echo "RELOAD_6001_TRUSTED=DROPPED" || echo "RELOAD_6001_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6002" 2>/dev/null) || true
+r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6002" 2>/dev/null) || true # leak-scan:allow
 [ -z "$r" ] && echo "RELOAD_6002_TRUSTED=DROPPED" || echo "RELOAD_6002_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec bad timeout 2 socat - "TCP:192.168.99.1:8000" 2>/dev/null) || true
+r=$(ip netns exec bad timeout 2 socat - "TCP:192.168.99.1:8000" 2>/dev/null) || true # leak-scan:allow
 [ -z "$r" ] && echo "RELOAD_8000_UNTRUSTED=DROPPED" || echo "RELOAD_8000_UNTRUSTED=PASS"
 ' 2>&1) || true
 

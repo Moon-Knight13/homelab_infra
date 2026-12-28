@@ -557,10 +557,80 @@ else
 fi
 
 # ═══════════════════════════════════════════════════════════════════════════════
+# CATEGORY 7: Setup script (test 31)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+SETUP_SCRIPT="$SCRIPTS/sops-setup.sh"
+
+# ── Test 31: Setup script outputs only public key, never AGE-SECRET-KEY ─────
+if [[ ! -f "$SETUP_SCRIPT" ]]; then
+  bad 31 "setup script opacity" "scripts/sops-setup.sh not found"
+else
+  # Create a sandboxed environment with mock age-keygen and sops
+  SETUP_TMP="$TMP/setup-sandbox"
+  SETUP_SHIMS="$SETUP_TMP/shims"
+  SETUP_HOME="$SETUP_TMP/fakehome"
+  mkdir -p "$SETUP_SHIMS" "$SETUP_HOME/.config/sops/age"
+
+  # Mock age-keygen: writes private key ONLY to -o file, public key to stderr
+  cat > "$SETUP_SHIMS/age-keygen" <<'MOCK_KEYGEN'
+#!/usr/bin/env bash
+outfile=""
+extract_pubkey=false
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o) outfile="$2"; shift 2 ;;
+    -y) extract_pubkey=true; shift ;;
+    *)  shift ;;
+  esac
+done
+if [[ "$extract_pubkey" == "true" ]]; then
+  echo "age1mocktestpublickey7x8y9z"
+elif [[ -n "$outfile" ]]; then
+  mkdir -p "$(dirname "$outfile")"
+  printf '# created: 2026-12-28T00:00:00Z\n# public key: age1mocktestpublickey7x8y9z\nAGE-SECRET-KEY-1MOCKPRIVATEKEYVALUE\n' > "$outfile"
+  echo "Public key: age1mocktestpublickey7x8y9z" >&2
+fi
+MOCK_KEYGEN
+  chmod +x "$SETUP_SHIMS/age-keygen"
+
+  # Mock sops
+  cat > "$SETUP_SHIMS/sops" <<'MOCK_SOPS'
+#!/usr/bin/env bash
+if [[ "$1" == "--version" ]]; then
+  echo "sops 3.11.1"
+fi
+MOCK_SOPS
+  chmod +x "$SETUP_SHIMS/sops"
+
+  # Mock git (no-op for the commit)
+  cat > "$SETUP_SHIMS/git" <<'MOCK_GIT'
+#!/usr/bin/env bash
+echo "mock-git: $*" >/dev/null
+MOCK_GIT
+  chmod +x "$SETUP_SHIMS/git"
+
+  # Run setup script with mocked tools, capturing ALL output
+  all_output="$(
+    HOME="$SETUP_HOME" \
+    PATH="$SETUP_SHIMS:$PATH" \
+    bash "$SETUP_SCRIPT" 2>&1 || true
+  )"
+
+  if echo "$all_output" | grep -q 'AGE-SECRET-KEY'; then
+    bad 31 "setup script opacity" "private key leaked in output: $(echo "$all_output" | grep 'AGE-SECRET-KEY')"
+  elif echo "$all_output" | grep -q 'age1'; then
+    ok 31 "setup script outputs public key only, never AGE-SECRET-KEY"
+  else
+    bad 31 "setup script opacity" "no public key found in output either"
+  fi
+fi
+
+# ═══════════════════════════════════════════════════════════════════════════════
 # Summary
 # ═══════════════════════════════════════════════════════════════════════════════
 echo ""
 echo "──────────────────────────────"
-echo "SOPS+age tests: $pass passed, $fail failed, $skip skipped (of 30)"
+echo "SOPS+age tests: $pass passed, $fail failed, $skip skipped (of 31)"
 echo "──────────────────────────────"
 [[ "$fail" -eq 0 ]]

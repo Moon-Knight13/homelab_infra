@@ -3,11 +3,15 @@
 # Never echoes decrypted values to stdout. All output filtered for safety.
 #
 # Commands:
+#   generate <name> [--file <sops-file>] [--type password|token|key|diceware] [--length N] [--rotate]
+#                       — create a strong random secret and write it encrypted
+#                         into a SOPS file. Never prints the value. Refuses to
+#                         overwrite unless --rotate is given.
 #   status <file>       — show encryption status (encrypted/not), no values
 #   validate <file>     — verify file is properly SOPS-encrypted
-#   decrypt <file>      — decrypt via sops (blocked in agent context, for Ansible only)
-#   edit <file>         — open sops editor (interactive, never in CI)
-#   show <category>     — show decrypted keys filtered by category (coolify|breakglass|all)
+#   decrypt <file>      — decrypt via sops (operator-only: requires interactive terminal)
+#   edit <file>         — open sops editor (operator-only: requires interactive terminal)
+#   show <category>     — show decrypted keys (operator-only: requires interactive terminal)
 #   rotate-breakglass   — generate new diceware passphrases and update SOPS file
 #   check-key-perms     — verify age key file permissions
 #
@@ -41,11 +45,37 @@ audit() {
 # ── Age key file location ───────────────────────────────────────────────────
 AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
 
+# ── Script location ───────────────────────────────────────────────────────
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# ── TTY requirement ────────────────────────────────────────────────────────
+# Commands that reveal decrypted values (show, decrypt, edit) require an
+# interactive terminal. This prevents accidental exposure through piped or
+# scripted contexts (CI, agent threads, cron). It is a safety net against
+# accidents, not a security boundary: an operator who can run this script
+# can also run sops directly.
+require_tty() {
+  if [[ ! -t 0 ]] || [[ ! -t 1 ]]; then
+    echo "ERROR: '$1' requires an interactive terminal (stdin and stdout must be a TTY)." >&2
+    echo "This check prevents accidental secret exposure in non-interactive contexts" >&2
+    echo "(CI, agent threads, piped commands). It is not a security boundary." >&2
+    exit 1
+  fi
+}
+
 # ── Commands ─────────────────────────────────────────────────────────────────
 cmd="${1:-}"
 shift || true
 
 case "$cmd" in
+
+  generate)
+    audit "generate" "$*" ""
+    # All heavy lifting in Python: generate value, decrypt existing,
+    # merge via proper YAML parsing, encrypt via sops pipe. Only
+    # ciphertext touches disk, atomically. Plaintext stays in memory.
+    python3 -I "$SCRIPT_DIR/sops-generate-secret.py" "$@"
+    ;;
 
   status)
     file="${1:-}"
@@ -107,6 +137,7 @@ case "$cmd" in
     ;;
 
   decrypt)
+    require_tty "decrypt"
     file="${1:-}"
     [[ -z "$file" ]] && { echo "ERROR: decrypt requires <file>" >&2; exit 1; }
     [[ ! -f "$file" ]] && { echo "ERROR: file not found: $file" >&2; exit 1; }
@@ -125,6 +156,7 @@ case "$cmd" in
     ;;
 
   edit)
+    require_tty "edit"
     file="${1:-}"
     [[ -z "$file" ]] && { echo "ERROR: edit requires <file>" >&2; exit 1; }
     audit "edit" "$file"
@@ -132,6 +164,7 @@ case "$cmd" in
     ;;
 
   show)
+    require_tty "show"
     category="${1:-}"
     [[ -z "$category" ]] && { echo "ERROR: show requires a category (coolify|breakglass|all)" >&2; exit 1; }
 
@@ -186,7 +219,6 @@ NOTICE
 
     audit "rotate-breakglass" "$sops_file"
 
-    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     gen="$SCRIPT_DIR/generate-diceware.py"
     [[ ! -x "$gen" ]] && { echo "ERROR: $gen not found or not executable" >&2; exit 1; }
 
@@ -209,7 +241,7 @@ NOTICE
     ;;
 
   *)
-    echo "Usage: sops-homelab.sh {status|validate|decrypt|edit|show|rotate-breakglass|check-key-perms} [args...]" >&2
+    echo "Usage: sops-homelab.sh {generate|status|validate|decrypt|edit|show|rotate-breakglass|check-key-perms} [args...]" >&2
     exit 1
     ;;
 esac

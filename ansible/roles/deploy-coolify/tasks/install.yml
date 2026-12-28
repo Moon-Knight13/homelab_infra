@@ -37,7 +37,7 @@
 
 - name: Ensure Coolify services are running
   ansible.builtin.command:
-    cmd: docker compose up -d
+    cmd: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
     chdir: "{{ coolify_data_dir }}/source"
   changed_when: false
 

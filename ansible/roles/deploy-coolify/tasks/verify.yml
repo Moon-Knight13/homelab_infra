@@ -8,6 +8,7 @@
     return_content: true
     status_code: 200
   register: api_response
+  no_log: true
 
 - name: Verify localhost server is reachable
   ansible.builtin.assert:

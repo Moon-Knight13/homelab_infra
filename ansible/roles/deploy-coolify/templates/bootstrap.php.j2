@@ -5,28 +5,23 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 
 // --- Admin user (idempotent) ---
-$user = User::where('email', '{{ coolify_admin_email }}')->first();
+$user = User::find(0);
 if ($user) {
-    echo "ADMIN_EXISTS\n";
+    $user->name = '{{ coolify_admin_name }}';
+    $user->email = '{{ coolify_admin_email }}';
+    $user->password = Hash::make('{{ coolify_admin_pass }}');
+    $user->force_password_reset = false;
+    $user->save();
+    echo "ADMIN_UPDATED\n";
 } else {
-    $user = User::find(0);
-    if ($user) {
-        $user->name = '{{ coolify_admin_name }}';
-        $user->email = '{{ coolify_admin_email }}';
-        $user->password = Hash::make('{{ coolify_admin_pass }}');
-        $user->force_password_reset = false;
-        $user->save();
-        echo "ADMIN_UPDATED\n";
-    } else {
-        $user = new User();
-        $user->id = 0;
-        $user->name = '{{ coolify_admin_name }}';
-        $user->email = '{{ coolify_admin_email }}';
-        $user->password = Hash::make('{{ coolify_admin_pass }}');
-        $user->force_password_reset = false;
-        $user->save();
-        echo "ADMIN_CREATED\n";
-    }
+    $user = new User();
+    $user->id = 0;
+    $user->name = '{{ coolify_admin_name }}';
+    $user->email = '{{ coolify_admin_email }}';
+    $user->password = Hash::make('{{ coolify_admin_pass }}');
+    $user->force_password_reset = false;
+    $user->save();
+    echo "ADMIN_CREATED\n";
 }
 
 // --- Link user to Root Team (idempotent) ---

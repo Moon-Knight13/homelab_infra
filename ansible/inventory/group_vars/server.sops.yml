@@ -1,0 +1,23 @@
+vault_coolify_admin_email: ENC[AES256_GCM,data:ej6QicndRe34EIqnl32Obt+ebw==,iv:2lKaeinQdwdc3H49IZ3XURAi0v8XJbxSntsvfrmkGfo=,tag:9gNKe6rJA8DifQKEZeJSMw==,type:str]
+vault_coolify_admin_pass: ENC[AES256_GCM,data:0iUnKy9rGX5EumLSuGsr9BNpOAVfNuoKq+UlP7bODpLiteCTF4kMw3+Bng==,iv:nFRetfAFrAa+2ecZjdleURPZYSVA//Ynemdu3JGUoO0=,tag:T01J0k+W/MGiY6gAlqnmsw==,type:str]
+vault_coolify_api_token: ENC[AES256_GCM,data:XXtZR4drbNnkFFSD5uHWs1APamNZiMFodiGpuj2sQe1tCXOGMldmw3muh/th5D78aBc=,iv:2HuSE8UZ9f4GjjEJyREcFmd9F4CkGxr2li+DQ1E+YSg=,tag:6aD1ZvznlJFvFTvmMwPvVw==,type:str]
+sops:
+    kms: []
+    gcp_kms: []
+    azure_kv: []
+    hc_vault: []
+    age:
+        - recipient: age1jmqlujjw3alkt5mlejmvwmsvaj2d0cmr7kayy2tjzsafr7tnt9uqpvyuu8
+          enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBwVmk2NDdwakkvYURTRVlV
+            c0k0R0hoTnViWVFLdUVKcmI5YmI1VjNnOWhvCm1HQ0JFWFFtWUNuaFhJTnlkb3p2
+            SHFTTUcwQS9VRUl2V2FVbVZyK0RIQlEKLS0tIDRzbURoTE4rZHBZMjRoMWh1ZGlk
+            ampKU1dQZnlNcTN2YSsvcCsrMGJNVEkKOO6lOxkWj2k1ovwZClyEYBQCjEgg23fc
+            K11z2InKQtgGR9xTGP+byVPUd9q16+lumtYyChnv2SJh4KZ1ilo+fw==
+            -----END AGE ENCRYPTED FILE-----
+    lastmodified: "2026-12-28T10:15:50Z"
+    mac: ENC[AES256_GCM,data:JrqholydN9cvU/8YvA/KRLv+qwTyPmAwjnCVTk/krA/ClWjYXGAR8gt9Hh0CxJEHjqlVYQrvWvnlnNp8GEJ1bZNc/7O1ltULW5spWO2sFj41w2tsrXh9fPzT9DI0UVs1Z98SwfSfcyKu9J4dfeMAyFO04CbBanKbp9CNdrlf0Ws=,iv:lXBM7GYyqFp9Ku7zXfK5OEhoTwIJG9U9g4z63icjNfE=,tag:itoCBLKNDV0CHEgfSQw2Xg==,type:str]
+    pgp: []
+    unencrypted_suffix: _unencrypted
+    version: 3.9.4

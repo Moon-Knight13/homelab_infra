@@ -4,6 +4,7 @@
     src: bootstrap.php.j2
     dest: "{{ coolify_data_dir }}/source/bootstrap-ansible.php"
     mode: "0600"
+  no_log: true
 
 - name: Run bootstrap via artisan tinker
   ansible.builtin.shell:
@@ -15,21 +16,18 @@
     'ADMIN_CREATED' in bootstrap_output.stdout or
     'ADMIN_UPDATED' in bootstrap_output.stdout or
     'TEAM_LINKED' in bootstrap_output.stdout
+  no_log: true
 
 - name: Extract API token from bootstrap output
   ansible.builtin.set_fact:
     coolify_api_token: "{{ bootstrap_output.stdout | regex_search('TOKEN=(.+)', '\\1') | first }}"
   when: "'TOKEN=' in bootstrap_output.stdout"
+  no_log: true
 
 - name: Note token already exists
   ansible.builtin.debug:
-    msg: "API token '{{ coolify_api_token_name }}' already exists. Use stored token from vault."
+    msg: "API token '{{ coolify_api_token_name }}' already exists — using SOPS-managed token."
   when: "'TOKEN_EXISTS' in bootstrap_output.stdout"
-
-- name: Display generated API token
-  ansible.builtin.debug:
-    msg: "New API token: {{ coolify_api_token }} — save this to vault as vault_coolify_api_token"
-  when: coolify_api_token is defined
 
 - name: Remove bootstrap script
   ansible.builtin.file:

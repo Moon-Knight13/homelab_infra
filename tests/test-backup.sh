@@ -27,7 +27,7 @@ mkdir -p "${BACKUP_DIR}" "${DATA_DIR}/source"
 echo "APP_KEY=test-placeholder" > "${DATA_DIR}/source/.env"
 
 docker network create "$NET" >/dev/null 2>&1
-docker run -d --rm --name "bk-db-${ID}" --network "$NET" \
+docker run -d --name "bk-db-${ID}" --network "$NET" \
     -e POSTGRES_USER=coolify -e POSTGRES_PASSWORD=testpass -e POSTGRES_DB=coolify \
     postgres:15-alpine >/dev/null
 
@@ -73,7 +73,7 @@ dump_file=$(find "$RESTORE" -name '*.sql' -type f | head -1)
 if [ -z "$dump_file" ]; then
     fail "no dump in archive"
 else
-    docker run -d --rm --name "bk-restore-${ID}" --network "$NET" \
+    docker run -d --name "bk-restore-${ID}" --network "$NET" \
         -e POSTGRES_USER=coolify -e POSTGRES_PASSWORD=testpass -e POSTGRES_DB=restore_test \
         postgres:15-alpine >/dev/null
     for i in $(seq 1 30); do

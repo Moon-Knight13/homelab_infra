@@ -9,7 +9,11 @@
 {% for ip in coolify_tls_ip_sans | default([]) %}
 {%   set hosts = hosts + [ip | string] %}
 {% endfor %}
-{% set host_rule = hosts | map('regex_replace', '^(.*)$', 'Host(`\\1`)') | join(' || ') %}
+{% set ns = namespace(parts=[]) %}
+{% for h in hosts %}
+{%   set ns.parts = ns.parts + ['Host(`' + h + '`)'] %}
+{% endfor %}
+{% set host_rule = ns.parts | join(' || ') %}
 http:
   middlewares:
     gzip:

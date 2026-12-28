@@ -5,6 +5,7 @@
   changed_when: false
 
 - name: reload nftables
-  ansible.builtin.service:
-    name: nftables
-    state: restarted
+  ansible.builtin.shell:
+    cmd: |
+      nft delete table inet docker_filter 2>/dev/null; nft -f {{ nftables_config_dir }}/{{ nftables_config_file }}
+  changed_when: true

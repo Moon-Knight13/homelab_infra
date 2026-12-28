@@ -7,14 +7,27 @@
     owner: root
     group: root
 
+- name: Deploy Coolify backup script
+  ansible.builtin.copy:
+    src: coolify-backup.sh
+    dest: "{{ coolify_backup_script }}"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Remove unlabelled duplicate backup cron entry
+  ansible.builtin.cron:
+    name: "coolify-backup"
+    state: absent
+
 - name: Install Coolify backup cron job
   ansible.builtin.cron:
     name: "coolify-instance-backup"
     job: >-
-      /usr/bin/tar czf {{ coolify_backup_dir }}/coolify-$(date +\%Y\%m\%d-\%H\%M).tar.gz
-      -C / data/coolify
-      --exclude='data/coolify/backups'
-      && /usr/bin/find {{ coolify_backup_dir }} -name 'coolify-*.tar.gz' -mtime +{{ coolify_backup_retention_days }} -delete
+      COOLIFY_BACKUP_DIR={{ coolify_backup_dir }}
+      COOLIFY_DATA_DIR={{ coolify_data_dir }}
+      COOLIFY_BACKUP_RETENTION_DAYS={{ coolify_backup_retention_days }}
+      {{ coolify_backup_script }} >> /var/log/coolify-backup.log 2>&1
     hour: "{{ coolify_backup_hour }}"
     minute: "{{ coolify_backup_minute }}"
   when: coolify_backup_enabled

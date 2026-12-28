@@ -24,3 +24,23 @@
   ansible.builtin.file:
     path: "{{ coolify_data_dir }}/source/configure-instance.php"
     state: absent
+
+- name: Verify API allowed_ips was applied
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec coolify php artisan tinker
+      --execute="echo InstanceSettings::first()->allowed_ips;"
+  register: verify_allowed_ips
+  changed_when: false
+  when: coolify_allowed_ips | default('') | length > 0
+
+- name: Assert allowed_ips matches expected value
+  ansible.builtin.assert:
+    that:
+      - "coolify_allowed_ips in verify_allowed_ips.stdout"
+    fail_msg: >-
+      allowed_ips mismatch — expected '{{ coolify_allowed_ips }}',
+      got '{{ verify_allowed_ips.stdout | trim }}'.
+      Check that server.yml group_vars are loaded (include_vars in site.yml).
+    success_msg: "API allowed_ips verified"
+  when: coolify_allowed_ips | default('') | length > 0

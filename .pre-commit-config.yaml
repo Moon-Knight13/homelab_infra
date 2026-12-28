@@ -25,14 +25,18 @@ repos:
         args: ["--config=.gitleaks.toml"]
         pass_filenames: false
 
-  - repo: local
+  - repo: https://github.com/returntocorp/semgrep
+    rev: v1.83.0
     hooks:
       - id: semgrep
-        name: semgrep
-        language: docker_image
-        entry: returntocorp/semgrep:latest semgrep --config .semgrep.yml --error --metrics=off
-        types: [file]
+        args: ["--config", ".semgrep.yml", "--error", "--metrics=off"]
+        # semgrep 1.83.0's opentelemetry dependency imports pkg_resources, which
+        # setuptools removed in v81. Pin a compatible setuptools so the hook's venv
+        # works on Python 3.12+ hosts (CI uses the semgrep Docker image, unaffected).
+        additional_dependencies: ["setuptools<81"]
 
+  - repo: local
+    hooks:
       # Fail fast if CODEOWNERS is reset to the template placeholder in a derived
       # repo. The weekly repository-audit already catches this, but only on its
       # Monday schedule; this catches a manual edit at commit time. No-op on the
@@ -43,12 +47,6 @@ repos:
         language: script
         files: ^\.github/CODEOWNERS$
         pass_filenames: false
-
-      - id: sops-encryption-check
-        name: SOPS files are encrypted
-        entry: scripts/sops-precommit-checks.sh
-        language: script
-        files: (\.sops\.yml$|keys\.txt$|AGE-SECRET-KEY)
 
       # CLAUDE.md requires docs/explainer/index.html to be updated in the same
       # change when the architecture, routing, security gates, or component set

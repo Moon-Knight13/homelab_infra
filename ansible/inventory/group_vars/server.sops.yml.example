@@ -1,0 +1,13 @@
+# Example SOPS-encrypted secrets file for server group.
+# To create a real encrypted version:
+#   1. Generate age keypair: age-keygen -o ~/.config/sops/age/keys.txt
+#   2. Put public key in .sops.yaml (replace PLACEHOLDER)
+#   3. Copy this to server.sops.yml, fill real values, then:
+#      sops -e -i ansible/inventory/group_vars/server.sops.yml
+#
+# DO NOT commit this file with real values unencrypted.
+# The pre-commit hook will block unencrypted .sops.yml files.
+db_password: CHANGE_ME
+coolify_admin_password: CHANGE_ME
+grafana_admin_password: CHANGE_ME
+wazuh_api_password: CHANGE_ME

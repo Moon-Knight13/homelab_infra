@@ -1,8 +1,0 @@
-galaxy_info:
-  role_name: store-credentials
-  description: Store service credentials via bw-homelab.sh with opacity guards — never exposes secret values
-  min_ansible_version: "2.15"
-  platforms:
-    - name: Debian
-      versions: ["bookworm", "trixie"]
-dependencies: []

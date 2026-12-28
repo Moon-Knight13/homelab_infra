@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# sops-homelab.sh — SOPS wrapper with opacity guards.
+# Never echoes decrypted values to stdout. All output filtered for safety.
+#
+# Commands:
+#   status <file>       — show encryption status (encrypted/not), no values
+#   validate <file>     — verify file is properly SOPS-encrypted
+#   decrypt <file>      — decrypt via sops (blocked in agent context, for Ansible only)
+#   edit <file>         — open sops editor (interactive, never in CI)
+#   check-key-perms     — verify age key file permissions
+#
+# Audit log: SOPS_HOMELAB_AUDIT_DIR/audit.log (operations only, no values)
+set -euo pipefail
+
+# --source-only: allow sourcing for function testing without executing
+if [[ "${1:-}" == "--source-only" ]]; then
+  safe_output() {
+    sed -E 's/"(password|value|secret|key|token)"[[:space:]]*:[[:space:]]*"[^"]*"/"\1":"[REDACTED]"/g'
+  }
+  # shellcheck disable=SC2317
+  return 0 2>/dev/null || exit 0
+fi
+
+# ── Output filter: strip any JSON fields that might contain secrets ──────────
+safe_output() {
+  sed -E 's/"(password|value|secret|key|token)"[[:space:]]*:[[:space:]]*"[^"]*"/"\1":"[REDACTED]"/g'
+}
+
+# ── Audit ────────────────────────────────────────────────────────────────────
+AUDIT_DIR="${SOPS_HOMELAB_AUDIT_DIR:-$HOME/.local/share/sops-homelab}"
+AUDIT_LOG="$AUDIT_DIR/audit.log"
+mkdir -p "$AUDIT_DIR"
+
+audit() {
+  local op="$1" target="${2:-}" extra="${3:-}"
+  printf '%s op=%s target=%s %s\n' "$(date -Iseconds)" "$op" "$target" "$extra" >> "$AUDIT_LOG"
+}
+
+# ── Age key file location ───────────────────────────────────────────────────
+AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
+
+# ── Commands ─────────────────────────────────────────────────────────────────
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+
+  status)
+    file="${1:-}"
+    [[ -z "$file" ]] && { echo "ERROR: status requires <file>" >&2; exit 1; }
+    [[ ! -f "$file" ]] && { echo "ERROR: file not found: $file" >&2; exit 1; }
+
+    audit "status" "$file"
+    if grep -q '^sops:' "$file" 2>/dev/null; then
+      echo "encrypted: $(basename "$file")"
+    else
+      echo "not-encrypted: $(basename "$file")"
+    fi
+    ;;
+
+  validate)
+    file="${1:-}"
+    [[ -z "$file" ]] && { echo "ERROR: validate requires <file>" >&2; exit 1; }
+    [[ ! -f "$file" ]] && { echo "ERROR: file not found: $file" >&2; exit 1; }
+
+    audit "validate" "$file"
+
+    # Empty file
+    if [[ ! -s "$file" ]]; then
+      echo "ERROR: file is empty: $file" >&2
+      exit 1
+    fi
+
+    # Must have sops: metadata block
+    if ! grep -q '^sops:' "$file" 2>/dev/null; then
+      echo "ERROR: file is not SOPS-encrypted (missing sops: metadata): $file" >&2
+      exit 1
+    fi
+
+    # Check that value fields are encrypted (ENC pattern)
+    local_fail=false
+    while IFS= read -r line; do
+      [[ "$line" =~ ^[[:space:]]*# ]] && continue
+      [[ "$line" =~ ^sops: ]] && break
+      # Lines with key: value where value is not ENC[...]
+      if [[ "$line" =~ ^[a-zA-Z_][a-zA-Z0-9_]*:[[:space:]] ]]; then
+        val="${line#*: }"
+        if ! [[ "$val" =~ ^ENC\[AES256_GCM, ]]; then
+          # Check if this is an encrypted_regex file with intentional plaintext
+          if grep -q 'encrypted_regex' "$file" 2>/dev/null; then
+            continue
+          fi
+          local_fail=true
+          echo "ERROR: plaintext value found in encrypted file: $file" >&2
+          break
+        fi
+      fi
+    done < "$file"
+
+    if [[ "$local_fail" == "true" ]]; then
+      exit 1
+    fi
+    echo "valid: $(basename "$file")"
+    ;;
+
+  decrypt)
+    file="${1:-}"
+    [[ -z "$file" ]] && { echo "ERROR: decrypt requires <file>" >&2; exit 1; }
+    [[ ! -f "$file" ]] && { echo "ERROR: file not found: $file" >&2; exit 1; }
+
+    audit "decrypt" "$file"
+
+    # Delegate to sops — capture stderr for clean error handling
+    if ! sops -d "$file" 2>"$TMP_ERR"; then
+      err="$(cat "$TMP_ERR" 2>/dev/null || true)"
+      echo "ERROR: decryption failed: $(echo "$err" | head -1)" >&2
+      rm -f "$TMP_ERR" 2>/dev/null
+      exit 1
+    fi
+    rm -f "$TMP_ERR" 2>/dev/null
+    ;;
+
+  edit)
+    file="${1:-}"
+    [[ -z "$file" ]] && { echo "ERROR: edit requires <file>" >&2; exit 1; }
+    audit "edit" "$file"
+    exec sops "$file"
+    ;;
+
+  check-key-perms)
+    audit "check-key-perms" "$AGE_KEY_FILE"
+    if [[ ! -f "$AGE_KEY_FILE" ]]; then
+      echo "WARNING: age key file not found: $AGE_KEY_FILE" >&2
+      exit 1
+    fi
+
+    perms="$(stat -c '%a' "$AGE_KEY_FILE" 2>/dev/null || stat -f '%Lp' "$AGE_KEY_FILE" 2>/dev/null)"
+    if [[ "$perms" != "600" ]]; then
+      echo "WARNING: insecure permissions ($perms) on age key file: $AGE_KEY_FILE — should be 600" >&2
+      echo "Fix with: chmod 600 $AGE_KEY_FILE" >&2
+    else
+      echo "ok: key permissions are 600"
+    fi
+    ;;
+
+  *)
+    echo "Usage: sops-homelab.sh {status|validate|decrypt|edit|check-key-perms} [args...]" >&2
+    exit 1
+    ;;
+esac

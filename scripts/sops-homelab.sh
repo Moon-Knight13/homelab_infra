@@ -112,14 +112,15 @@ case "$cmd" in
 
     audit "decrypt" "$file"
 
-    # Delegate to sops — capture stderr for clean error handling
-    if ! sops -d "$file" 2>"$TMP_ERR"; then
-      err="$(cat "$TMP_ERR" 2>/dev/null || true)"
+    tmp_err="$(mktemp)"
+    trap 'rm -f "$tmp_err"' EXIT
+    if ! sops -d "$file" 2>"$tmp_err"; then
+      err="$(cat "$tmp_err" 2>/dev/null || true)"
       echo "ERROR: decryption failed: $(echo "$err" | head -1)" >&2
-      rm -f "$TMP_ERR" 2>/dev/null
+      rm -f "$tmp_err" 2>/dev/null
       exit 1
     fi
-    rm -f "$TMP_ERR" 2>/dev/null
+    rm -f "$tmp_err" 2>/dev/null
     ;;
 
   edit)

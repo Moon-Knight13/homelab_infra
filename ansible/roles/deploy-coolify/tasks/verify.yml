@@ -23,4 +23,4 @@
       - "Coolify {{ coolify_version }} deployed"
       - "UI: http://{{ ansible_host }}:{{ coolify_port_http }}"
       - "API: enabled, {{ api_response.json | length }} server(s)"
-      - "Admin: {{ coolify_admin_email }}"
+  no_log: true

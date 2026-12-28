@@ -1,0 +1,20 @@
+creation_rules:
+  # Ansible group_vars — per-group encrypted secrets
+  - path_regex: ansible/inventory/group_vars/.*\.sops\.yml$
+    age: age1PLACEHOLDER_REPLACE_WITH_YOUR_PUBLIC_KEY
+
+  # Ansible host_vars — per-host encrypted secrets
+  - path_regex: ansible/inventory/host_vars/.*\.sops\.yml$
+    age: age1PLACEHOLDER_REPLACE_WITH_YOUR_PUBLIC_KEY
+
+  # Terraform secrets
+  - path_regex: terraform/.*\.sops\.yml$
+    age: age1PLACEHOLDER_REPLACE_WITH_YOUR_PUBLIC_KEY
+
+  # Coolify secrets
+  - path_regex: coolify/.*\.sops\.yml$
+    age: age1PLACEHOLDER_REPLACE_WITH_YOUR_PUBLIC_KEY
+
+  # Catch-all for any .sops.yml in repo
+  - path_regex: .*\.sops\.yml$
+    age: age1PLACEHOLDER_REPLACE_WITH_YOUR_PUBLIC_KEY

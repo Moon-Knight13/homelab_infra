@@ -1,6 +1,0 @@
----
-credential_name: ""
-credential_generate: false
-credential_length: 32
-credential_target_command: ""
-bw_homelab_path: "{{ playbook_dir }}/../../scripts/bw-homelab.sh"

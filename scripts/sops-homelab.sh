@@ -8,6 +8,7 @@
 #   decrypt <file>      — decrypt via sops (blocked in agent context, for Ansible only)
 #   edit <file>         — open sops editor (interactive, never in CI)
 #   show <category>     — show decrypted keys filtered by category (coolify|breakglass|all)
+#   rotate-breakglass   — generate new diceware passphrases and update SOPS file
 #   check-key-perms     — verify age key file permissions
 #
 # Audit log: SOPS_HOMELAB_AUDIT_DIR/audit.log (operations only, no values)
@@ -151,6 +152,15 @@ case "$cmd" in
       exit 1
     }
     echo ""
+    if [[ "$category" == "breakglass" ]]; then
+      cat <<'NOTICE'
+╔══════════════════════════════════════════════════════════════╗
+║  BREAKGLASS PASSWORDS ARE FOR PHYSICAL CONSOLE ACCESS ONLY  ║
+║  SSH password authentication is DISABLED on all hosts.      ║
+║  These passwords work at keyboard/monitor or IPMI console.  ║
+╚══════════════════════════════════════════════════════════════╝
+NOTICE
+    fi
     echo "Remember to update Bitwarden Secure Note if values changed."
     ;;
 
@@ -170,8 +180,36 @@ case "$cmd" in
     fi
     ;;
 
+  rotate-breakglass)
+    sops_file="${1:-ansible/inventory/group_vars/server.sops.yml}"
+    [[ ! -f "$sops_file" ]] && { echo "ERROR: file not found: $sops_file" >&2; exit 1; }
+
+    audit "rotate-breakglass" "$sops_file"
+
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    gen="$SCRIPT_DIR/generate-diceware.py"
+    [[ ! -x "$gen" ]] && { echo "ERROR: $gen not found or not executable" >&2; exit 1; }
+
+    root_pass="$(python3 "$gen")"
+    deploy_pass="$(python3 "$gen")"
+
+    if [[ -z "$root_pass" || -z "$deploy_pass" ]]; then
+      echo "ERROR: diceware generation failed" >&2
+      exit 1
+    fi
+
+    sops --set '["breakglass_root_password"] "'"$root_pass"'"' "$sops_file"
+    sops --set '["breakglass_deploy_password"] "'"$deploy_pass"'"' "$sops_file"
+
+    # Clear from memory
+    root_pass="" deploy_pass=""
+
+    echo "Breakglass passwords rotated in $sops_file"
+    echo "Run the breakglass playbook to apply: ansible-playbook ansible/playbooks/site.yml --tags breakglass"
+    ;;
+
   *)
-    echo "Usage: sops-homelab.sh {status|validate|decrypt|edit|show|check-key-perms} [args...]" >&2
+    echo "Usage: sops-homelab.sh {status|validate|decrypt|edit|show|rotate-breakglass|check-key-perms} [args...]" >&2
     exit 1
     ;;
 esac

@@ -13,10 +13,8 @@
    server min protocol = SMB2
    client min protocol = SMB2
 
-{% if nas_allowed_hosts | length > 0 %}
    hosts allow = {{ nas_allowed_hosts | join(' ') }}
    hosts deny = ALL
-{% endif %}
 
 {% for share in nas_samba_shares %}
 [{{ share.name }}]
@@ -29,3 +27,11 @@
    browseable = yes
 
 {% endfor %}
+[media]
+   path = {{ nas_mount_point }}/media
+   comment = Media library
+   valid users = {{ nas_samba_valid_users | join(', ') }}
+   read only = no
+   create mask = 0664
+   directory mask = 0775
+   browseable = yes

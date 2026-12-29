@@ -6,6 +6,7 @@
 #   ansible-playbook -i <inventory> ansible/playbooks/peanut.yml --check --diff
 #   ansible-playbook -i <inventory> ansible/playbooks/peanut.yml --tags drives
 #   ansible-playbook -i <inventory> ansible/playbooks/peanut.yml --tags samba
+#   ansible-playbook -i <inventory> ansible/playbooks/peanut.yml --tags nfs
 
 - name: Peanut NAS
   hosts: nas

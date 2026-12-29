@@ -1,8 +1,18 @@
 ---
+- name: Require nas_raid_devices to be set
+  ansible.builtin.assert:
+    that:
+      - nas_raid_devices | length > 0
+    fail_msg: >-
+      nas_raid_devices is empty. Set it in private overlay host_vars
+      with /dev/disk/by-id/ paths for RAID member devices.
+  tags: [drives]
+
 - name: Install mdadm
   ansible.builtin.apt:
     name: mdadm
     state: present
+  tags: [drives]
 
 - name: Check whether RAID array already exists
   ansible.builtin.command:

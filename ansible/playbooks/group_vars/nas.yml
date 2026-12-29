@@ -1,4 +1,4 @@
 ---
 # NAS group defaults — discovered via ansible/playbooks/group_vars/.
-# Fail-closed: empty list = no Samba access. Set in private overlay host_vars.
+# Fail-closed: empty list = play asserts and aborts. Set in private overlay host_vars.
 nas_allowed_hosts: []

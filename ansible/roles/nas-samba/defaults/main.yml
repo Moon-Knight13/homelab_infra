@@ -1,16 +1,14 @@
 ---
-# RAID
+# RAID — set nas_raid_devices in private overlay host_vars (by-id paths).
 nas_raid_level: 1
-nas_raid_devices:
-  - "/dev/disk/by-id/nvme-Lexar_SSD_EQ790_2TB_QC13774103345P3100"
-  - "/dev/disk/by-id/nvme-Netac_NVMe_SSD_2TB_AA202502082T23123202"
+nas_raid_devices: []
 nas_raid_device: "/dev/md0"
 nas_raid_filesystem: "ext4"
 nas_mount_point: "/srv/samba"
 
 # Samba
 nas_samba_workgroup: "WORKGROUP"
-nas_samba_server_string: "Peanut NAS"
+nas_samba_server_string: "NAS"
 nas_samba_shares:
   - name: backups
     path: "/srv/samba/backups"
@@ -22,14 +20,26 @@ nas_samba_shares:
     read_only: false
 nas_samba_valid_users:
   - deploy
-# Fail-closed: empty = no hosts allowed. Set in private overlay inventory.
+# Fail-closed: empty = no hosts allowed (play asserts non-empty).
+# Set in private overlay inventory.
 nas_allowed_hosts: []
+
+# Media directories under nas_mount_point
+nas_media_dirs:
+  - movies
+  - tv
+  - music
+  - downloads
 
 # Monitoring
 nas_mdadm_monitor_enabled: true
-# Node-exporter textfile collector directory
 nas_textfile_collector_dir: "/var/lib/prometheus/node-exporter"
+
+# NFS
+nas_nfs_enabled: true
+nas_nfs_exports:
+  - path: "/srv/samba/media"
+    options: "rw,sync,no_subtree_check,no_root_squash"
 
 # UFW
 nas_ufw_allow_samba: true
-nas_ufw_samba_from: "any"

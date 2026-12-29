@@ -1,0 +1,35 @@
+---
+# RAID
+nas_raid_level: 1
+nas_raid_devices:
+  - "/dev/disk/by-id/nvme-Lexar_SSD_EQ790_2TB_QC13774103345P3100"
+  - "/dev/disk/by-id/nvme-Netac_NVMe_SSD_2TB_AA202502082T23123202"
+nas_raid_device: "/dev/md0"
+nas_raid_filesystem: "ext4"
+nas_mount_point: "/srv/samba"
+
+# Samba
+nas_samba_workgroup: "WORKGROUP"
+nas_samba_server_string: "Peanut NAS"
+nas_samba_shares:
+  - name: backups
+    path: "/srv/samba/backups"
+    comment: "Backup target"
+    read_only: false
+  - name: shared
+    path: "/srv/samba/shared"
+    comment: "Shared files"
+    read_only: false
+nas_samba_valid_users:
+  - deploy
+# Fail-closed: empty = no hosts allowed. Set in private overlay inventory.
+nas_allowed_hosts: []
+
+# Monitoring
+nas_mdadm_monitor_enabled: true
+# Node-exporter textfile collector directory
+nas_textfile_collector_dir: "/var/lib/prometheus/node-exporter"
+
+# UFW
+nas_ufw_allow_samba: true
+nas_ufw_samba_from: "any"

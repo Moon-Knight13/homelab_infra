@@ -1,0 +1,79 @@
+---
+- name: Install mdadm
+  ansible.builtin.apt:
+    name: mdadm
+    state: present
+
+- name: Check whether RAID array already exists
+  ansible.builtin.command:
+    cmd: mdadm --detail {{ nas_raid_device }}
+  register: nas_raid_check
+  changed_when: false
+  failed_when: false
+
+- name: Verify all member devices exist
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: nas_device_stat
+  loop: "{{ nas_raid_devices }}"
+  when: nas_raid_check.rc != 0
+
+- name: Fail if any member device is missing
+  ansible.builtin.fail:
+    msg: "Device {{ item.item }} does not exist — check by-id paths"
+  loop: "{{ nas_device_stat.results | default([]) }}"
+  when:
+    - nas_raid_check.rc != 0
+    - not (item.stat.exists | default(false))
+
+- name: Create RAID{{ nas_raid_level }} array
+  ansible.builtin.command:
+    cmd: >-
+      mdadm --create {{ nas_raid_device }}
+      --level={{ nas_raid_level }}
+      --raid-devices={{ nas_raid_devices | length }}
+      --metadata=1.2
+      {{ nas_raid_devices | join(' ') }}
+  when: nas_raid_check.rc != 0
+
+- name: Check whether filesystem exists on array
+  ansible.builtin.command:
+    cmd: blkid -o value -s TYPE {{ nas_raid_device }}
+  register: nas_fs_check
+  changed_when: false
+  failed_when: false
+
+- name: Create {{ nas_raid_filesystem }} filesystem on array
+  community.general.filesystem:
+    fstype: "{{ nas_raid_filesystem }}"
+    dev: "{{ nas_raid_device }}"
+  when: nas_fs_check.stdout == ""
+
+- name: Create mount point
+  ansible.builtin.file:
+    path: "{{ nas_mount_point }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Mount RAID array
+  ansible.posix.mount:
+    path: "{{ nas_mount_point }}"
+    src: "{{ nas_raid_device }}"
+    fstype: "{{ nas_raid_filesystem }}"
+    opts: defaults,noatime
+    state: mounted
+
+- name: Read current mdadm.conf
+  ansible.builtin.command:
+    cmd: grep -c '{{ nas_raid_device }}' /etc/mdadm/mdadm.conf
+  register: nas_mdadm_conf_check
+  changed_when: false
+  failed_when: false
+
+- name: Save mdadm configuration
+  ansible.builtin.shell:
+    cmd: mdadm --detail --scan >> /etc/mdadm/mdadm.conf
+  when: nas_mdadm_conf_check.stdout | default('0') | int == 0
+  notify: update initramfs

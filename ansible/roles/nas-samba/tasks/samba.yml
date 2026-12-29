@@ -1,0 +1,47 @@
+---
+- name: Install Samba
+  ansible.builtin.apt:
+    name: samba
+    state: present
+
+- name: Create share directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: "0770"
+  loop: "{{ nas_samba_shares }}"
+
+- name: Deploy smb.conf
+  ansible.builtin.template:
+    src: smb.conf.j2
+    dest: /etc/samba/smb.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "testparm -s %s"
+  notify: restart smbd
+
+- name: Allow Samba ports through UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+    from_ip: "{{ nas_ufw_samba_from }}"
+  loop:
+    - "139"
+    - "445"
+  when: nas_ufw_allow_samba
+
+- name: Enable and start smbd
+  ansible.builtin.service:
+    name: smbd
+    enabled: true
+    state: started
+
+- name: Enable and start nmbd
+  ansible.builtin.service:
+    name: nmbd
+    enabled: true
+    state: started

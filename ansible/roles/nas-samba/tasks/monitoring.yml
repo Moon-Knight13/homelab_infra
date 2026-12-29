@@ -1,0 +1,43 @@
+---
+- name: Create textfile collector directory
+  ansible.builtin.file:
+    path: "{{ nas_textfile_collector_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: nas_mdadm_monitor_enabled
+
+- name: Deploy mdadm health check script
+  ansible.builtin.template:
+    src: mdadm-check.sh.j2
+    dest: /usr/local/bin/mdadm-check.sh
+    owner: root
+    group: root
+    mode: "0755"
+  when: nas_mdadm_monitor_enabled
+
+- name: Schedule mdadm health check via cron
+  ansible.builtin.cron:
+    name: "mdadm RAID health check"
+    minute: "*/5"
+    job: "/usr/local/bin/mdadm-check.sh"
+    user: root
+  when: nas_mdadm_monitor_enabled
+
+- name: Enable mdadm monitor daemon
+  ansible.builtin.lineinfile:
+    path: /etc/default/mdadm
+    regexp: '^AUTOCHECK='
+    line: 'AUTOCHECK=true'
+    create: true
+    mode: "0644"
+  when: nas_mdadm_monitor_enabled
+
+- name: Start mdadm monitor
+  ansible.builtin.service:
+    name: mdmonitor
+    enabled: true
+    state: started
+  failed_when: false
+  when: nas_mdadm_monitor_enabled

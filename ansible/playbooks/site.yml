@@ -55,6 +55,13 @@
   roles:
     - unifi-network
 
+- name: NAS file server — nas group
+  hosts: nas
+  become: true
+  roles:
+    - nas-samba
+  tags: [nas]
+
 - name: Monitoring
   hosts: all
   become: true

@@ -1,0 +1,17 @@
+---
+- name: RAID and storage setup
+  ansible.builtin.import_tasks: drives.yml
+  tags: [drives]
+
+- name: Samba file server
+  ansible.builtin.import_tasks: samba.yml
+  tags: [samba]
+
+- name: NFS file server
+  ansible.builtin.import_tasks: nfs.yml
+  tags: [nfs]
+  when: nas_nfs_enabled
+
+- name: RAID monitoring
+  ansible.builtin.import_tasks: monitoring.yml
+  tags: [monitoring]

@@ -1,0 +1,32 @@
+---
+- name: Install NFS server
+  ansible.builtin.apt:
+    name: nfs-kernel-server
+    state: present
+  tags: [nfs]
+
+- name: Deploy /etc/exports
+  ansible.builtin.template:
+    src: exports.j2
+    dest: /etc/exports
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart nfs
+  tags: [nfs]
+
+- name: Allow NFS port through UFW
+  community.general.ufw:
+    rule: allow
+    port: "2049"
+    proto: tcp
+    from_ip: "{{ nas_allowed_hosts | join(',') }}"
+  when: nas_ufw_allow_samba
+  tags: [nfs, ufw]
+
+- name: Enable and start nfs-kernel-server
+  ansible.builtin.service:
+    name: nfs-kernel-server
+    enabled: true
+    state: started
+  tags: [nfs]

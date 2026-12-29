@@ -1,0 +1,8 @@
+galaxy_info:
+  role_name: nas-samba
+  description: RAID1 NVMe storage with Samba/NFS file shares and mdadm monitoring
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies: []

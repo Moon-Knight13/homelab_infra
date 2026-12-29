@@ -1,0 +1,81 @@
+---
+- name: Require nas_allowed_hosts to be set
+  ansible.builtin.assert:
+    that:
+      - nas_allowed_hosts | length > 0
+    fail_msg: >-
+      nas_allowed_hosts is empty. Set it in private overlay host_vars
+      to restrict Samba and NFS access. An empty value blocks all access.
+  tags: [samba]
+
+- name: Install Samba
+  ansible.builtin.apt:
+    name: samba
+    state: present
+  tags: [samba]
+
+- name: Create share directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: "0770"
+  loop: "{{ nas_samba_shares }}"
+  tags: [samba]
+
+- name: Create media parent directory
+  ansible.builtin.file:
+    path: "{{ nas_mount_point }}/media"
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: "0775"
+  tags: [samba, media]
+
+- name: Create media subdirectories
+  ansible.builtin.file:
+    path: "{{ nas_mount_point }}/media/{{ item }}"
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: "0775"
+  loop: "{{ nas_media_dirs }}"
+  tags: [samba, media]
+
+- name: Deploy smb.conf
+  ansible.builtin.template:
+    src: smb.conf.j2
+    dest: /etc/samba/smb.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "testparm -s %s"
+  notify: restart smbd
+  tags: [samba]
+
+- name: Allow Samba ports through UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+    from_ip: "{{ nas_allowed_hosts | join(',') }}"
+  loop:
+    - { port: "139", proto: tcp }
+    - { port: "445", proto: tcp }
+  when: nas_ufw_allow_samba
+  tags: [samba, ufw]
+
+- name: Enable and start smbd
+  ansible.builtin.service:
+    name: smbd
+    enabled: true
+    state: started
+  tags: [samba]
+
+- name: Enable and start nmbd
+  ansible.builtin.service:
+    name: nmbd
+    enabled: true
+    state: started
+  tags: [samba]

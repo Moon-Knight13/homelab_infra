@@ -1,0 +1,37 @@
+# {{ ansible_managed }}
+[global]
+   workgroup = {{ nas_samba_workgroup }}
+   server string = {{ nas_samba_server_string }}
+   security = user
+   map to guest = never
+   server role = standalone server
+
+   log file = /var/log/samba/log.%m
+   max log size = 1000
+   logging = file
+
+   server min protocol = SMB2
+   client min protocol = SMB2
+
+   hosts allow = {{ nas_allowed_hosts | join(' ') }}
+   hosts deny = ALL
+
+{% for share in nas_samba_shares %}
+[{{ share.name }}]
+   path = {{ share.path }}
+   comment = {{ share.comment | default('') }}
+   valid users = {{ nas_samba_valid_users | join(', ') }}
+   read only = {{ 'yes' if share.read_only | default(false) else 'no' }}
+   create mask = 0660
+   directory mask = 0770
+   browseable = yes
+
+{% endfor %}
+[media]
+   path = {{ nas_mount_point }}/media
+   comment = Media library
+   valid users = {{ nas_samba_valid_users | join(', ') }}
+   read only = no
+   create mask = 0664
+   directory mask = 0775
+   browseable = yes

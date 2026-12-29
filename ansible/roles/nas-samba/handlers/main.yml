@@ -1,0 +1,15 @@
+---
+- name: restart smbd
+  ansible.builtin.service:
+    name: smbd
+    state: restarted
+
+- name: restart nfs
+  ansible.builtin.service:
+    name: nfs-kernel-server
+    state: restarted
+
+- name: update initramfs
+  ansible.builtin.command:
+    cmd: update-initramfs -u
+  changed_when: true

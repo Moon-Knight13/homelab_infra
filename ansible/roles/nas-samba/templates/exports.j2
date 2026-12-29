@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+{% for export in nas_nfs_exports %}
+{% for host in nas_allowed_hosts %}
+{{ export.path }} {{ host }}({{ export.options }})
+{% endfor %}
+{% endfor %}

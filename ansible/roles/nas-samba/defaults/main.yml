@@ -1,0 +1,45 @@
+---
+# RAID — set nas_raid_devices in private overlay host_vars (by-id paths).
+nas_raid_level: 1
+nas_raid_devices: []
+nas_raid_device: "/dev/md0"
+nas_raid_filesystem: "ext4"
+nas_mount_point: "/srv/samba"
+
+# Samba
+nas_samba_workgroup: "WORKGROUP"
+nas_samba_server_string: "NAS"
+nas_samba_shares:
+  - name: backups
+    path: "/srv/samba/backups"
+    comment: "Backup target"
+    read_only: false
+  - name: shared
+    path: "/srv/samba/shared"
+    comment: "Shared files"
+    read_only: false
+nas_samba_valid_users:
+  - deploy
+# Fail-closed: empty = no hosts allowed (play asserts non-empty).
+# Set in private overlay inventory.
+nas_allowed_hosts: []
+
+# Media directories under nas_mount_point
+nas_media_dirs:
+  - movies
+  - tv
+  - music
+  - downloads
+
+# Monitoring
+nas_mdadm_monitor_enabled: true
+nas_textfile_collector_dir: "/var/lib/prometheus/node-exporter"
+
+# NFS
+nas_nfs_enabled: true
+nas_nfs_exports:
+  - path: "/srv/samba/media"
+    options: "rw,sync,no_subtree_check,no_root_squash"
+
+# UFW
+nas_ufw_allow_samba: true

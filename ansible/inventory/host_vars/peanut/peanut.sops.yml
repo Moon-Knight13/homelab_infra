@@ -1,0 +1,22 @@
+breakglass_root_password: ENC[AES256_GCM,data:M3Hl3cIdgk/ZkLeXA1XwAL7dd+e4NUrKxDLbT+657G2ohv66zaIS8Q==,iv:XQDXfKVxRE9HVVBtlPgm7d7+jMUfHwXtMy9LmUgyIO0=,tag:xahuO94EMd+3jFy4fGsNlQ==,type:str]
+breakglass_deploy_password: ENC[AES256_GCM,data:VTeRxqjaRoEcGH7vVOxKAVW4MLiOf1ygK7HuI5dY9NxH2lP2d34=,iv:ip3Hpbw0F0Bcdx0iCRNQBWAuUGTmGvQALIWOnw8iOTw=,tag:QhtDV0mwFbVkKLAVdc5WMA==,type:str]
+sops:
+    kms: []
+    gcp_kms: []
+    azure_kv: []
+    hc_vault: []
+    age:
+        - recipient: age1jmqlujjw3alkt5mlejmvwmsvaj2d0cmr7kayy2tjzsafr7tnt9uqpvyuu8
+          enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBwN0czd25zS1YrU2tudTBS
+            dWdtRTdBQUtMT0liSk1LVzM4ODYrNThhVjM4Ck1PMG9NV1dMZFpSTjFoRTdKSEE0
+            VmtYTy9mUjE5TWFFTHhXSUhHMjV5NzQKLS0tIG9xbDNFWXdpNjhEbjNMWTBOMHJa
+            YmZhOFVFRHIxSDMxcURtclp1WERoejAKiX0IlUQyi9kmRMMPObcJFJ4Ia7mtFW+T
+            dlOaTNQkTM6XWTLEPd9W5kWgGsoCFRyBjwJNOdaMmviXfN9+dPgnhA==
+            -----END AGE ENCRYPTED FILE-----
+    lastmodified: "2026-12-29T16:25:24Z"
+    mac: ENC[AES256_GCM,data:bF1yVuc2HmBGfg+ZfJFmbUUk5RcGedOXZFGA/fQO01yNs3ArlKHN+ClsT1X+xr1DLhtYU+yffUldQbpfh5h4mtUpoCguAbj8hTLBwF0V/WRJ2wh33888s8C1pOzvi541VjnUwgRSmtLeNXmcIYxptXeRQhpU85vebE+7x07yJn8=,iv:IaHMx1uRxBIFpAo3tsdEt4eZ/Gbut+5M90817qgjs60=,tag:a1aV92CTu1ly+DPr1O3EIQ==,type:str]
+    pgp: []
+    unencrypted_suffix: _unencrypted
+    version: 3.9.4

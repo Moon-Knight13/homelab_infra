@@ -1,0 +1,7 @@
+---
+# NAS group defaults.
+# Host membership defined in private overlay inventory.
+
+# NAS-specific services — override per-host in overlay as needed.
+nas_samba_enabled: false
+nas_nfs_enabled: false

@@ -109,7 +109,7 @@ jobs:
       - name: Install age, sops, PyYAML
         run: |
           set -euo pipefail
-          sudo apt-get update -qq && sudo apt-get install -y -qq age >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq age wamerican >/dev/null
           SOPS_DEB="/tmp/sops_3.9.4_amd64.deb"
           curl -sLo "$SOPS_DEB" "https://github.com/getsops/sops/releases/download/v3.9.4/sops_3.9.4_amd64.deb"
           echo "e18a091c45888f82e1a7fd14561ebb913872441f92c8162d39bb63eb9308dd16  $SOPS_DEB" | sha256sum -c

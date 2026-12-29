@@ -1,8 +1,8 @@
 # Per-host SOPS-encrypted secrets for Peanut (NAS).
 # To regenerate:
-#   python3 scripts/sops-generate-secret.py breakglass_root_password --type diceware --file ansible/inventory/host_vars/peanut/peanut.sops.yml
-#   python3 scripts/sops-generate-secret.py breakglass_deploy_password --type diceware --file ansible/inventory/host_vars/peanut/peanut.sops.yml
+#   python3 scripts/sops-generate-secret.py peanut_breakglass_root --type diceware --file ansible/inventory/host_vars/peanut/peanut.sops.yml
+#   python3 scripts/sops-generate-secret.py peanut_breakglass_deploy --type diceware --file ansible/inventory/host_vars/peanut/peanut.sops.yml
 #
 # DO NOT commit this file with real values unencrypted.
-breakglass_root_password: CHANGE_ME
-breakglass_deploy_password: CHANGE_ME
+peanut_breakglass_root: CHANGE_ME
+peanut_breakglass_deploy: CHANGE_ME

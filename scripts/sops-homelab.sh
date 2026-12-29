@@ -12,7 +12,7 @@
 #   decrypt <file>      — decrypt via sops (operator-only: requires interactive terminal)
 #   edit <file>         — open sops editor (operator-only: requires interactive terminal)
 #   show <category>     — show decrypted keys (operator-only: requires interactive terminal)
-#   rotate-breakglass   — generate new diceware passphrases and update SOPS file
+#   rotate-breakglass <hostname> [sops-file] — generate new diceware passphrases for a host
 #   check-key-perms     — verify age key file permissions
 #
 # Audit log: SOPS_HOMELAB_AUDIT_DIR/audit.log (operations only, no values)
@@ -175,7 +175,7 @@ case "$cmd" in
 
     case "$category" in
       coolify)    filter='^(vault_coolify_|coolify_)' ;;
-      breakglass) filter='^breakglass_' ;;
+      breakglass) filter='_breakglass_' ;;
       all)        filter='^[a-zA-Z_]' ;;
       *)          echo "ERROR: unknown category '$category' — use coolify, breakglass, or all" >&2; exit 1 ;;
     esac
@@ -214,10 +214,24 @@ NOTICE
     ;;
 
   rotate-breakglass)
-    sops_file="${1:-ansible/inventory/group_vars/server.sops.yml}"
+    hostname="${1:-}"
+    sops_file="${2:-}"
+    [[ -z "$hostname" ]] && { echo "ERROR: rotate-breakglass requires <hostname> [sops-file]" >&2; exit 1; }
+
+    if [[ -z "$sops_file" ]]; then
+      # Auto-detect: host_vars first, then group_vars
+      if [[ -f "ansible/inventory/host_vars/${hostname}/${hostname}.sops.yml" ]]; then
+        sops_file="ansible/inventory/host_vars/${hostname}/${hostname}.sops.yml"
+      elif [[ -f "ansible/inventory/group_vars/server.sops.yml" ]]; then
+        sops_file="ansible/inventory/group_vars/server.sops.yml"
+      else
+        echo "ERROR: no SOPS file found for host '$hostname'" >&2
+        exit 1
+      fi
+    fi
     [[ ! -f "$sops_file" ]] && { echo "ERROR: file not found: $sops_file" >&2; exit 1; }
 
-    audit "rotate-breakglass" "$sops_file"
+    audit "rotate-breakglass" "$sops_file" "hostname=$hostname"
 
     gen="$SCRIPT_DIR/generate-diceware.py"
     [[ ! -x "$gen" ]] && { echo "ERROR: $gen not found or not executable" >&2; exit 1; }
@@ -230,14 +244,14 @@ NOTICE
       exit 1
     fi
 
-    sops --set '["breakglass_root_password"] "'"$root_pass"'"' "$sops_file"
-    sops --set '["breakglass_deploy_password"] "'"$deploy_pass"'"' "$sops_file"
+    sops --set "[\"${hostname}_breakglass_root\"] \"${root_pass}\"" "$sops_file"
+    sops --set "[\"${hostname}_breakglass_deploy\"] \"${deploy_pass}\"" "$sops_file"
 
     # Clear from memory
     root_pass="" deploy_pass=""
 
-    echo "Breakglass passwords rotated in $sops_file"
-    echo "Run the breakglass playbook to apply: ansible-playbook ansible/playbooks/site.yml --tags breakglass"
+    echo "Breakglass passwords rotated for $hostname in $sops_file"
+    echo "Run the breakglass playbook to apply: ansible-playbook ansible/playbooks/site.yml --tags breakglass --limit $hostname"
     ;;
 
   *)

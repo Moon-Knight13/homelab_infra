@@ -20,7 +20,8 @@
     rule: allow
     port: "2049"
     proto: tcp
-    from_ip: "{{ nas_allowed_hosts | join(',') }}"
+    from_ip: "{{ item }}"
+  loop: "{{ nas_allowed_hosts }}"
   when: nas_ufw_allow_samba
   tags: [nfs, ufw]
 

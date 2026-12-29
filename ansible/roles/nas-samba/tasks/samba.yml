@@ -1,11 +1,13 @@
 ---
-- name: Require nas_allowed_hosts to be set
+- name: Require nas_allowed_hosts to be a non-empty list
   ansible.builtin.assert:
     that:
+      - nas_allowed_hosts is sequence
+      - nas_allowed_hosts is not string
       - nas_allowed_hosts | length > 0
     fail_msg: >-
-      nas_allowed_hosts is empty. Set it in private overlay host_vars
-      to restrict Samba and NFS access. An empty value blocks all access.
+      nas_allowed_hosts must be a non-empty list of CIDR ranges.
+      Set it in private overlay host_vars to restrict Samba and NFS access.
   tags: [samba]
 
 - name: Install Samba
@@ -57,12 +59,14 @@
 - name: Allow Samba ports through UFW
   community.general.ufw:
     rule: allow
-    port: "{{ item.port }}"
-    proto: "{{ item.proto }}"
-    from_ip: "{{ nas_allowed_hosts | join(',') }}"
-  loop:
-    - { port: "139", proto: tcp }
-    - { port: "445", proto: tcp }
+    port: "{{ item.1.port }}"
+    proto: "{{ item.1.proto }}"
+    from_ip: "{{ item.0 }}"
+  loop: "{{ nas_allowed_hosts | product(_samba_ufw_ports) | list }}"
+  vars:
+    _samba_ufw_ports:
+      - { port: "139", proto: "tcp" }
+      - { port: "445", proto: "tcp" }
   when: nas_ufw_allow_samba
   tags: [samba, ufw]
 

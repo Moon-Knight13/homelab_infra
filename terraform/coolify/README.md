@@ -30,7 +30,7 @@ The provider also reads `COOLIFY_ENDPOINT` from the environment if
 
 | Resource | File | Purpose |
 |----------|------|---------|
-| `data.coolify_server.localhost` | `server.tf` | Read existing localhost server config |
+| `locals.localhost` (from `data.coolify_servers.all`) | `server.tf` | Read existing localhost server config |
 | `data.coolify_version.current` | `server.tf` | Current Coolify version |
 | `coolify_project.homelab_core` | `projects.tf` | AdGuard, Gatus, Homepage |
 | `coolify_project.homelab_media` | `projects.tf` | Jellyfin, Sonarr, Radarr (empty) |

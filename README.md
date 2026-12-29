@@ -104,9 +104,9 @@ public pattern contain **pattern only**: no addresses, secrets, or deployment sp
 | PaaS / deploy pipeline | Coolify | Git-push deploy, reverse proxy, TLS, container management |
 | Firewall | Capable-gateway adapter | UniFi / OPNsense / pfSense — validate-and-observe from Ansible |
 | SIEM | Wazuh | Host agents + manager — FIM, rootkit detection, vulnerability scanning |
-| Secrets | HashiCorp Vault | Centralized secrets, Ansible-seeded, backed up off-host |
-| Backup | Restic | Scheduled backups to NAS + cloud, 3-2-1 strategy |
-| Monitoring | Uptime Kuma | Service health checks and alerting |
+| Secrets | SOPS + age | Encrypted at rest in the repo, decrypted on the host by age key |
+| Backup | systemd timer + script | Daily Coolify instance backup (database + data directory) |
+| Monitoring | Gatus + node-exporter | Service health checks (Gatus) and host metrics (Prometheus) |
 | DNS | AdGuard Home | Local DNS with per-device filtering |
 | Config management | Ansible | Idempotent provisioning, drift detection, full rebuild from source |
 | CI | GitHub Actions | Secret scan, SAST, container scan — required checks block merge |
@@ -147,7 +147,7 @@ work.
 .claude/commands/    Claude Code skills (/bmad, /next-issue, /run-epic, /day0-check, /route-task, …)
 .devcontainer/       Dev environment with deny-by-default firewall and pre-installed tooling
 .github/             CI, secret scan, semgrep, container scan, weekly audit; issue & PR templates; Pages
-ansible/             Roles (debian-base, docker-host, coolify, unifi-network) and playbooks
+ansible/             Roles (debian-base, docker-host, deploy-coolify, nftables-docker, gatus, node-exporter, unifi-network, audit, ansible-pull-maintenance) and playbooks
 docs/                Briefings (docs/explainer/), routing, BMAD, and kanban workflow docs
 scripts/             Bootstrap, routing, CI helpers, and validators
 ```

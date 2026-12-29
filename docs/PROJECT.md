@@ -18,8 +18,8 @@ segmentation with phased additions. Multiple hosts with role-based allocation
 ## What's built so far
 
 - UniFi capable-gateway adapter: `scripts/unifi-api.sh` (read-only API access)
-- Ansible roles: `ansible/roles/` (unifi-network, debian-base, docker-host, coolify)
-- Ansible playbooks: `ansible/playbooks/apply-network.yml`
+- Ansible roles: `ansible/roles/` (debian-base, docker-host, deploy-coolify, nftables-docker, gatus, node-exporter, unifi-network, audit, ansible-pull-maintenance)
+- Ansible playbooks: `ansible/playbooks/site.yml`, `ansible/playbooks/apply-network.yml`
 - CI: GitHub Actions (ci, semgrep, secret-scan)
 - Secrets: SOPS+age via `sops-homelab.sh` — see `.claude/skills/homelab-secrets/SKILL.md`
 - GitHub Pages: explainer docs (describe the reusable PATTERN, not any deployment)

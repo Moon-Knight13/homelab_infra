@@ -65,7 +65,7 @@ Not in rack for initial deployment. Reasons: most complex tray, not day-1 blocke
 | Aspect | Detail |
 |--------|--------|
 | Power | UPS PDU → Zigbee smart plug → witcher PSU (SFX 650W) |
-| Network | TL-SG108E port 5 → 1m Cat6 patch cable → witcher eth0 |
+| Network | TL-SG108E → 1m Cat6 patch cable → witcher eth0 (port assignment in private repo) |
 | Monitoring | Zigbee plug → HA: power draw, idle detection, suspend/WoL |
 | Position | Floor or shelf beside rack, right side (closest to switch) |
 | Future | mATX tray (tray-matx.scad) designed, print when ready |
@@ -77,7 +77,7 @@ Rack (rear)                     Witcher (beside rack)
     │                                │
     ├─ UPS PDU outlet ──1.5m C13──→ Zigbee plug → witcher PSU
     │                                │
-    └─ Patch panel P5 ──1m Cat6───→ witcher eth0
+    └─ Patch panel ──1m Cat6──────→ witcher eth0  (port in private repo)
 ```
 
 Cables exit rack rear at U4-U5 level, run along floor/cable tray to witcher.
@@ -192,21 +192,9 @@ NUT triggers graceful shutdown sequence:
 
 ### Patch Panel (U5, 8-port Cat6 keystone)
 
-```
-Backbone (from UDR7, living room)
-     │
-     └─→ Patch panel port 1 ──→ TL-SG108E port 1 (uplink)
-          Patch panel port 2 ──→ TL-SG108E port 2 → peanut eth0
-          Patch panel port 3 ──→ TL-SG108E port 3 → peanut eth1
-          Patch panel port 4 ──→ TL-SG108E port 4 → legion eth0
-          Patch panel port 5 ──→ TL-SG108E port 5 → witcher eth0 (1m, adjacent)
-          Patch panel port 6 ──→ TL-SG108E port 6 → desk 1 (frame dock)
-          Patch panel port 7 ──→ TL-SG108E port 7 → desk 2 (norvuna)
-          Patch panel port 8 ──→ TL-SG108E port 8 → spare
-```
-
-Port 5 (witcher) uses 1m patch cable exiting rear of rack to adjacent witcher.
-All other patch cables 0.3m (internal rack runs).
+Per-port device assignments live in the private planning repo's switch port map
+(`deployments/home/network/switch-port-map.md`). This public file records only
+the physical patch panel and cable specs.
 
 Options:
 - **Buy:** Delock 10" 12-port keystone (254mm, ~£12). Fits in 270mm rack.

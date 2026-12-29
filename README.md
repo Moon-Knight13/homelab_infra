@@ -104,8 +104,8 @@ public pattern contain **pattern only**: no addresses, secrets, or deployment sp
 | PaaS / deploy pipeline | Coolify | Git-push deploy, reverse proxy, TLS, container management |
 | Firewall | Capable-gateway adapter | UniFi / OPNsense / pfSense — validate-and-observe from Ansible |
 | SIEM | Wazuh | Host agents + manager — FIM, rootkit detection, vulnerability scanning |
-| Secrets | SOPS + age | Encrypted at rest in the repo, decrypted on the host by age key |
-| Backup | systemd timer + script | Daily Coolify instance backup (database + data directory) |
+| Secrets | SOPS + age | Encrypted in the repo, decrypted on the control machine at deploy time |
+| Backup | systemd timer + script | Daily Coolify backup (database + data directory), local for now; off-host copies planned |
 | Monitoring | Gatus + node-exporter | Service health checks (Gatus) and host metrics (Prometheus) |
 | DNS | AdGuard Home | Local DNS with per-device filtering |
 | Config management | Ansible | Idempotent provisioning, drift detection, full rebuild from source |

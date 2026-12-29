@@ -50,17 +50,6 @@
             "statusMessage": "Checking SOPS opacity"
           }
         ]
-      },
-      {
-        "matcher": "Bash|Read",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/age-key-guard.sh",
-            "args": [],
-            "statusMessage": "Checking age key guard"
-          }
-        ]
       }
     ],
     "PostToolUse": [

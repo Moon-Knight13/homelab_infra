@@ -98,3 +98,23 @@ jobs:
 
           run_or_skip "$HAS_JAVA" "scripts/ci/lint-java.sh"
           run_or_skip "$HAS_JAVA" "scripts/ci/test-java.sh"
+
+  secrets-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install age, sops, PyYAML
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq age wamerican >/dev/null
+          SOPS_DEB="/tmp/sops_3.9.4_amd64.deb"
+          curl -sLo "$SOPS_DEB" "https://github.com/getsops/sops/releases/download/v3.9.4/sops_3.9.4_amd64.deb"
+          echo "e18a091c45888f82e1a7fd14561ebb913872441f92c8162d39bb63eb9308dd16  $SOPS_DEB" | sha256sum -c
+          sudo dpkg -i "$SOPS_DEB"
+          pip install --quiet pyyaml
+
+      - name: Run secrets tests
+        run: bash scripts/ci/test-secrets.sh

@@ -1,5 +1,5 @@
-breakglass_root_password: ENC[AES256_GCM,data:M3Hl3cIdgk/ZkLeXA1XwAL7dd+e4NUrKxDLbT+657G2ohv66zaIS8Q==,iv:XQDXfKVxRE9HVVBtlPgm7d7+jMUfHwXtMy9LmUgyIO0=,tag:xahuO94EMd+3jFy4fGsNlQ==,type:str]
-breakglass_deploy_password: ENC[AES256_GCM,data:VTeRxqjaRoEcGH7vVOxKAVW4MLiOf1ygK7HuI5dY9NxH2lP2d34=,iv:ip3Hpbw0F0Bcdx0iCRNQBWAuUGTmGvQALIWOnw8iOTw=,tag:QhtDV0mwFbVkKLAVdc5WMA==,type:str]
+peanut_breakglass_root: ENC[AES256_GCM,data:fDPlS2iyDRU0tmygDMoE6rdUS3xBSZaTiAGl41C0UkUQYaRicoBnzA==,iv:M+FH4VgDxIYAcDSYjBtGI2NOFLOmhmhsk1u+whmedg4=,tag:OgutDyNcHnMhuSJCwYibNQ==,type:str]
+peanut_breakglass_deploy: ENC[AES256_GCM,data:WpTzmVVOwU63QEqDrhwcEJgS3gApXv4hqgXFwzMfu1pdmzND5ZA=,iv:6gnxv76uPDY5A3Kobb2B4SuRiKUijuSshDnIgwZEUUg=,tag:to5WdSwGSqM/YUVWgJOtkg==,type:str]
 sops:
     kms: []
     gcp_kms: []
@@ -9,14 +9,14 @@ sops:
         - recipient: age1jmqlujjw3alkt5mlejmvwmsvaj2d0cmr7kayy2tjzsafr7tnt9uqpvyuu8
           enc: |
             -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBwN0czd25zS1YrU2tudTBS
-            dWdtRTdBQUtMT0liSk1LVzM4ODYrNThhVjM4Ck1PMG9NV1dMZFpSTjFoRTdKSEE0
-            VmtYTy9mUjE5TWFFTHhXSUhHMjV5NzQKLS0tIG9xbDNFWXdpNjhEbjNMWTBOMHJa
-            YmZhOFVFRHIxSDMxcURtclp1WERoejAKiX0IlUQyi9kmRMMPObcJFJ4Ia7mtFW+T
-            dlOaTNQkTM6XWTLEPd9W5kWgGsoCFRyBjwJNOdaMmviXfN9+dPgnhA==
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAyVGJwTjVoaEc0dy9BYUky
+            RWs2dGdYbHByZW4vRDNzbGRGRU9vNW4xREQ4CjJrdXVnajdNMExYMUg2QmJvQjA4
+            WGNIeFZLQ25iVEJwRzhCQnNtWEhMbG8KLS0tIDNPNUowUG5jdjdmMktMUngvZVlw
+            RVNFOVJvcXpFdkFSTmtudWIzcnFzTkEKFVp6OWLu1rHQMv1w/SDQfiY/hLBqxQ6y
+            X66U1o4sItEBotDQ/nPScXvfcs9iswHEVDuIkKwhn+f2qceKSn4+gg==
             -----END AGE ENCRYPTED FILE-----
-    lastmodified: "2026-12-29T16:25:24Z"
-    mac: ENC[AES256_GCM,data:bF1yVuc2HmBGfg+ZfJFmbUUk5RcGedOXZFGA/fQO01yNs3ArlKHN+ClsT1X+xr1DLhtYU+yffUldQbpfh5h4mtUpoCguAbj8hTLBwF0V/WRJ2wh33888s8C1pOzvi541VjnUwgRSmtLeNXmcIYxptXeRQhpU85vebE+7x07yJn8=,iv:IaHMx1uRxBIFpAo3tsdEt4eZ/Gbut+5M90817qgjs60=,tag:a1aV92CTu1ly+DPr1O3EIQ==,type:str]
+    lastmodified: "2026-12-29T16:58:29Z"
+    mac: ENC[AES256_GCM,data:AGUGNvj7rzmBzkrARcV5IlJ0EVPfCmL1fZU0ho3q7a6GTNaGcjQYqIqJwaIDkzpgt+6vVflC3QPnk+jK6R3/AosNyqumUOotQ9X7w8wqX+LhVikJcK6SdV9eU6eMrk0WX+oS0B2gjVikmeN9cY3rx8Uw7G0e0Px3hpx7ZY4bXaI=,iv:pZfQJ0I4lSvsMkV6PyzCLjJSXkuG4zHKw5qRec6Y9Qk=,tag:CLMExNSx+Hs9HNwSidFKfQ==,type:str]
     pgp: []
     unencrypted_suffix: _unencrypted
     version: 3.9.4

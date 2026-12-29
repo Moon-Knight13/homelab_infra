@@ -23,8 +23,8 @@ terraform plan
 terraform apply
 ```
 
-The provider also reads `COOLIFY_ENDPOINT` from the environment if
-`coolify_endpoint` is not set. Default points to `http://10.5.0.10:8000`. <!-- leak-scan:allow — private homelab MGMT VLAN -->
+`coolify_endpoint` has no default. Set it via `TF_VAR_coolify_endpoint`,
+`-var-file` (private overlay provides `coolify.tfvars`), or `-var`.
 
 ## What's managed
 

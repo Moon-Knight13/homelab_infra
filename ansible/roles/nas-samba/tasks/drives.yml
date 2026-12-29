@@ -39,7 +39,7 @@
 - name: Create RAID{{ nas_raid_level }} array
   ansible.builtin.command:
     cmd: >-
-      mdadm --create {{ nas_raid_device }}
+      mdadm --create --run {{ nas_raid_device }}
       --level={{ nas_raid_level }}
       --raid-devices={{ nas_raid_devices | length }}
       --metadata=1.2

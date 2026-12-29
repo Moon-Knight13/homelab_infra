@@ -81,6 +81,11 @@
     port: "{{ sshd_port }}"
     proto: tcp
 
+- name: Manage SSH authorized keys
+  ansible.builtin.import_tasks: ssh-keys.yml
+  tags: [ssh-keys]
+  when: ssh_authorized_keys is defined and ssh_authorized_keys | length > 0
+
 - name: Set breakglass passwords
   ansible.builtin.import_tasks: breakglass.yml
   tags: [breakglass]

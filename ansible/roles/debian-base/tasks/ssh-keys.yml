@@ -1,0 +1,17 @@
+---
+# Manage authorized SSH keys for the deploy user.
+# Keys not in ssh_authorized_keys are removed (exclusive mode).
+#
+# Lifecycle:
+#   1. Preseed installs initial deploy key (bootstrap)
+#   2. First Ansible run sets managed keys from ssh_authorized_keys
+#   3. Preseed key stays only if explicitly in the managed list
+#   4. Revoking a key = remove from list, re-run Ansible
+
+- name: Set authorized keys for deploy user (exclusive)
+  ansible.posix.authorized_key:
+    user: deploy
+    key: "{{ ssh_authorized_keys | join('\n') }}"
+    state: present
+    exclusive: true
+  no_log: true

@@ -20,14 +20,21 @@ coolify_install_script_url: "https://cdn.coollabs.io/coolify/install.sh"
 coolify_health_retries: 30
 coolify_health_delay: 10
 
+# --- Backup script ---
+coolify_backup_script: "/usr/local/sbin/coolify-backup.sh"
+
 # --- Instance configuration ---
 coolify_allowed_ips: ""  # Set in inventory (group_vars/server.yml)
 
 # --- TLS (mkcert) ---
 coolify_tls_enabled: false
 coolify_tls_domain: "home.lab"
+coolify_tls_ui_host: "coolify.home.lab"
 coolify_tls_ca_root: "/root/.local/share/mkcert"
 coolify_tls_cert_dir: "{{ coolify_data_dir }}/proxy/dynamic"
+# IP SANs added to the certificate so HTTPS works before DNS exists.
+# Set to [ansible_host] or explicit IPs in inventory.
+coolify_tls_ip_sans: []
 
 # --- Instance backup ---
 coolify_backup_enabled: true

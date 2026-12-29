@@ -1,0 +1,65 @@
+# Ansible-managed Traefik dynamic config for Coolify UI.
+# Routes the dashboard, WebSocket and terminal through Traefik with TLS.
+# The Coolify FQDN setting must remain UNSET so Coolify does not generate
+# its own conflicting coolify.yaml in this directory.
+{% set ns = namespace(parts=['Host(`' + coolify_tls_domain + '`)']) %}
+{% if coolify_tls_ui_host | default('') and coolify_tls_ui_host != coolify_tls_domain %}
+{%   set ns.parts = ns.parts + ['Host(`' + coolify_tls_ui_host + '`)'] %}
+{% endif %}
+{% for ip in coolify_tls_ip_sans | default([]) %}
+{%   set ns.parts = ns.parts + ['Host(`' + (ip | string) + '`)'] %}
+{% endfor %}
+{% set host_rule = ns.parts | join(' || ') %}
+http:
+  middlewares:
+    gzip:
+      compress: true
+    redirect-to-https:
+      redirectScheme:
+        scheme: https
+
+  routers:
+    coolify-http:
+      entryPoints:
+        - http
+      rule: "{{ host_rule }}"
+      middlewares:
+        - redirect-to-https
+      service: coolify
+
+    coolify-https:
+      entryPoints:
+        - https
+      rule: "{{ host_rule }}"
+      middlewares:
+        - gzip
+      service: coolify
+      tls: {}
+
+    coolify-reverb-wss:
+      entryPoints:
+        - https
+      rule: "({{ host_rule }}) && PathPrefix(`/app/`)"
+      service: coolify-reverb
+      tls: {}
+
+    coolify-terminal-wss:
+      entryPoints:
+        - https
+      rule: "({{ host_rule }}) && PathPrefix(`/terminal/ws`)"
+      service: coolify-terminal
+      tls: {}
+
+  services:
+    coolify:
+      loadBalancer:
+        servers:
+          - url: "http://coolify:8080"
+    coolify-reverb:
+      loadBalancer:
+        servers:
+          - url: "http://coolify:6001"
+    coolify-terminal:
+      loadBalancer:
+        servers:
+          - url: "http://coolify:6002"

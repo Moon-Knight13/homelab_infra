@@ -11,12 +11,14 @@ nftables_config_file: "docker-filter.nft"
 #     - { port: 80, proto: "tcp", comment: "Coolify HTTP redirect" }
 nftables_docker_allowed_ports: []
 
-# Trusted source networks allowed to reach Docker containers.
-# Default: RFC1918 ranges. Restrict further in overlay.
+# Trusted IPv4 source networks allowed to reach Docker containers.
+# Override in inventory to match actual VLAN topology.
 nftables_docker_trusted_sources:
   - "10.0.0.0/8"  # leak-scan:allow
-  - "172.16.0.0/12"  # leak-scan:allow
-  - "192.168.0.0/16"  # leak-scan:allow
+
+# Trusted IPv6 source networks. Empty by default: IPv6 Docker traffic is
+# dropped unless the operator lists prefixes here.
+nftables_docker_trusted_sources_v6: []
 
 # Docker bridge network CIDR for inter-container traffic
 nftables_docker_bridge_cidr: "172.17.0.0/16"  # leak-scan:allow

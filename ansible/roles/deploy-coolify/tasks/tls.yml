@@ -34,23 +34,49 @@
     state: directory
     mode: "0755"
 
-- name: Check if wildcard cert exists
-  ansible.builtin.stat:
-    path: "{{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}.pem"
-  register: cert_file
+- name: Build certificate SAN list
+  ansible.builtin.set_fact:
+    _coolify_tls_names: >-
+      {{ [coolify_tls_domain, '*.' + coolify_tls_domain]
+         + ([coolify_tls_ui_host] if coolify_tls_ui_host | default('') and coolify_tls_ui_host != coolify_tls_domain else [])
+         + (coolify_tls_ip_sans | default([]) | map('string') | list) }}
 
-- name: Generate wildcard certificate
+- name: Check all required SANs in existing cert
+  ansible.builtin.shell:
+    cmd: |
+      cert="{{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}.pem"
+      [ ! -f "$cert" ] && echo "REGEN" && exit 0
+      sans=$(openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -A1 'Subject Alternative Name' || true)
+      {% for name in _coolify_tls_names %}
+      {% if name | regex_search('^\d') %}
+      echo "$sans" | grep -q "IP Address:{{ name }}" || { echo "REGEN"; exit 0; }
+      {% else %}
+      echo "$sans" | grep -q "DNS:{{ name }}" || { echo "REGEN"; exit 0; }
+      {% endif %}
+      {% endfor %}
+      echo "OK"
+    executable: /bin/bash
+  register: cert_check
+  changed_when: false
+
+- name: Generate certificate with domain and IP SANs
   ansible.builtin.command:
     cmd: >-
       mkcert
       -cert-file {{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}.pem
       -key-file {{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}-key.pem
-      "{{ coolify_tls_domain }}"
-      "*.{{ coolify_tls_domain }}"
+      {{ _coolify_tls_names | join(' ') }}
   environment:
     CAROOT: "{{ coolify_tls_ca_root }}"
-  when: not cert_file.stat.exists
-  notify: restart coolify
+  when: "'REGEN' in cert_check.stdout"
+  changed_when: true
+
+- name: Restrict certificate key permissions
+  ansible.builtin.file:
+    path: "{{ coolify_tls_cert_dir }}/{{ coolify_tls_domain }}-key.pem"
+    mode: "0600"
+    owner: root
+    group: root
 
 - name: Create Traefik dynamic config directory
   ansible.builtin.file:
@@ -58,9 +84,23 @@
     state: directory
     mode: "0755"
 
-- name: Deploy Traefik TLS configuration
+- name: Deploy Traefik TLS certificate configuration
   ansible.builtin.template:
     src: traefik-tls.yml.j2
     dest: "{{ coolify_data_dir }}/proxy/dynamic/tls-certificates.yml"
     mode: "0644"
-  notify: restart coolify
+
+- name: Deploy Traefik Coolify UI router
+  ansible.builtin.template:
+    src: coolify-ui-router.yml.j2
+    dest: "{{ coolify_data_dir }}/proxy/dynamic/coolify-ui-router.yml"
+    mode: "0644"
+
+- name: Fail if Coolify FQDN is set (conflicts with our Traefik config)
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec coolify php artisan tinker
+      --execute="use App\Models\InstanceSettings; \$f = InstanceSettings::first()->fqdn; echo \$f === null ? 'UNSET' : 'SET:' . \$f;"
+  register: fqdn_check
+  changed_when: false
+  failed_when: "'SET:' in fqdn_check.stdout"

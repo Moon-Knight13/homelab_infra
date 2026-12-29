@@ -25,7 +25,8 @@
   become: true
   roles:
     - docker-host
-    - nftables-docker
+    - role: nftables-docker
+      tags: [nftables-docker]
 
 - name: Coolify PaaS — server only
   hosts: server

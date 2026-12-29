@@ -7,14 +7,71 @@
     owner: root
     group: root
 
-- name: Install Coolify backup cron job
+- name: Deploy Coolify backup script
+  ansible.builtin.copy:
+    src: coolify-backup.sh
+    dest: "{{ coolify_backup_script }}"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Check if root crontab exists
+  ansible.builtin.stat:
+    path: /var/spool/cron/crontabs/root
+  register: root_crontab
+
+- name: Remove unlabelled duplicate backup cron line
+  ansible.builtin.lineinfile:
+    path: /var/spool/cron/crontabs/root
+    state: absent
+    regexp: '^30 2 \* \* \* /usr/bin/tar czf .*/coolify-.*\.tar\.gz -C / data/coolify --exclude=data/coolify/backups && /usr/bin/find .* -delete$'
+  when: root_crontab.stat.exists
+
+- name: Remove old labelled backup cron entry
   ansible.builtin.cron:
     name: "coolify-instance-backup"
-    job: >-
-      /usr/bin/tar czf {{ coolify_backup_dir }}/coolify-$(date +\%Y\%m\%d-\%H\%M).tar.gz
-      -C / data/coolify
-      --exclude='data/coolify/backups'
-      && /usr/bin/find {{ coolify_backup_dir }} -name 'coolify-*.tar.gz' -mtime +{{ coolify_backup_retention_days }} -delete
-    hour: "{{ coolify_backup_hour }}"
-    minute: "{{ coolify_backup_minute }}"
+    state: absent
+
+- name: Deploy Coolify backup systemd service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/coolify-backup.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Coolify instance backup (database + data directory)
+
+      [Service]
+      Type=oneshot
+      ExecStart={{ coolify_backup_script }}
+      Environment=COOLIFY_BACKUP_DIR={{ coolify_backup_dir }}
+      Environment=COOLIFY_DATA_DIR={{ coolify_data_dir }}
+      Environment=COOLIFY_BACKUP_RETENTION_DAYS={{ coolify_backup_retention_days }}
+  notify: reload systemd
+
+- name: Deploy Coolify backup systemd timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/coolify-backup.timer
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Coolify daily backup timer
+
+      [Timer]
+      OnCalendar=*-*-* {{ coolify_backup_hour }}:{{ coolify_backup_minute }}:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+  notify: reload systemd
+
+- name: Enable and start backup timer
+  ansible.builtin.systemd:
+    name: coolify-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true
   when: coolify_backup_enabled

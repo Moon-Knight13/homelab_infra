@@ -1,7 +1,10 @@
 # {{ ansible_managed }}
 # nftables rules for Docker container port filtering.
-# Inserted into DOCKER-USER equivalent via inet filter forward chain.
 # Only explicitly allowed ports are reachable from outside the Docker bridge.
+#
+# Matching uses ct original proto-dst (the pre-DNAT destination port) because
+# Docker rewrites the destination before the forward chain runs. A rule on
+# "tcp dport 8000" would never match when Docker maps host:8000 -> container:8080.
 
 table inet docker_filter {
     chain forward {
@@ -22,13 +25,23 @@ table inet docker_filter {
         iifname { "docker0", "br-*" } oifname != "docker0" ct state new accept
 {% endif %}
 
-        # Allow explicitly published ports from trusted sources
+        # Allow explicitly published ports from trusted sources (IPv4)
 {% for rule in nftables_docker_allowed_ports %}
         # {{ rule.comment | default('') }}
 {% for src in nftables_docker_trusted_sources %}
-        ip saddr {{ src }} {{ rule.proto }} dport {{ rule.port }} accept
+        meta l4proto {{ rule.proto | default('tcp') }} ip saddr {{ src }} ct original proto-dst {{ rule.port }} accept
 {% endfor %}
 {% endfor %}
+
+{% if nftables_docker_trusted_sources_v6 | default([]) | length > 0 %}
+        # Allow explicitly published ports from trusted sources (IPv6)
+{% for rule in nftables_docker_allowed_ports %}
+        # {{ rule.comment | default('') }}
+{% for src in nftables_docker_trusted_sources_v6 %}
+        meta l4proto {{ rule.proto | default('tcp') }} ip6 saddr {{ src }} ct original proto-dst {{ rule.port }} accept
+{% endfor %}
+{% endfor %}
+{% endif %}
 
 {% if nftables_docker_log_drops %}
         # Log and drop everything else destined for containers

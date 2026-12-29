@@ -40,7 +40,7 @@ print(t.render(
         {'port': 443, 'proto': 'tcp', 'comment': 'Coolify proxy'},
         {'port': 53, 'proto': 'udp', 'comment': 'DNS'},
     ],
-    nftables_docker_trusted_sources=['10.5.0.0/24', '10.5.1.0/24'], # leak-scan:allow
+    nftables_docker_trusted_sources=['198.51.100.0/24', '203.0.113.0/24'],
     nftables_docker_trusted_sources_v6=[],
     nftables_docker_allow_egress=True,
     nftables_docker_log_drops=True,
@@ -68,8 +68,8 @@ table inet docker_filter {
         ct state established,related accept
         iifname "docker0" oifname "docker0" accept
         oifname "lo" accept
-        ip saddr 10.5.0.0/24 tcp dport 8000 counter accept # leak-scan:allow
-        ip saddr 10.5.0.0/24 tcp dport 443 counter accept # leak-scan:allow
+        ip saddr 198.51.100.0/24 tcp dport 8000 counter accept
+        ip saddr 198.51.100.0/24 tcp dport 443 counter accept
         counter drop
     }
 }
@@ -99,12 +99,12 @@ ip netns exec srv ip route add default via 172.18.0.1 # leak-scan:allow
 ip netns add cli
 ip link add cli0 type veth peer name cli1
 ip link set cli1 netns cli
-ip addr add 10.5.0.1/24 dev cli0 # leak-scan:allow
+ip addr add 198.51.100.1/24 dev cli0
 ip link set cli0 up
-ip netns exec cli ip addr add 10.5.0.100/24 dev cli1 # leak-scan:allow
+ip netns exec cli ip addr add 198.51.100.100/24 dev cli1
 ip netns exec cli ip link set cli1 up
 ip netns exec cli ip link set lo up
-ip netns exec cli ip route add default via 10.5.0.1 # leak-scan:allow
+ip netns exec cli ip route add default via 198.51.100.1
 
 ip netns add bad
 ip link add bad0 type veth peer name bad1
@@ -128,7 +128,7 @@ nft add rule ip nat prerouting tcp dport 6001 dnat to 172.18.0.2:6001 # leak-sca
 nft add rule ip nat prerouting tcp dport 6002 dnat to 172.18.0.2:6002 # leak-scan:allow
 nft add rule ip nat prerouting tcp dport 8080 dnat to 172.18.0.2:8081 # leak-scan:allow
 nft add rule ip nat prerouting udp dport 53 dnat to 172.18.0.2:53 # leak-scan:allow
-nft add rule ip nat postrouting ip saddr 10.5.0.0/24 masquerade # leak-scan:allow
+nft add rule ip nat postrouting ip saddr 198.51.100.0/24 masquerade
 nft add rule ip nat postrouting ip saddr 192.168.99.0/24 masquerade # leak-scan:allow
 
 # TCP listeners
@@ -142,14 +142,14 @@ ip netns exec srv socat UDP-LISTEN:53,fork,reuseaddr SYSTEM:"echo OK_DNS_UDP" &
 sleep 0.5
 
 # --- Baseline ---
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:8000" 2>/dev/null) || true
 [ "$r" = "OK_8000" ] && echo "BASELINE_OK" || { echo "BASELINE_FAIL"; exit 1; }
 
 # --- OLD TEMPLATE ---
 echo ""
 echo "=== OLD TEMPLATE ==="
 nft -f /rules/old.nft
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:8000" 2>/dev/null) || true
 [ "$r" = "OK_8000" ] && echo "OLD_8000_TRUSTED=PASS" || echo "OLD_8000_TRUSTED=BLOCKED"
 nft delete table inet docker_filter
 conntrack -F 2>/dev/null || true
@@ -160,23 +160,23 @@ echo "=== NEW TEMPLATE ==="
 nft -f /rules/new.nft
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:8000" 2>/dev/null) || true
 [ "$r" = "OK_8000" ] && echo "NEW_8000_TRUSTED=PASS" || echo "NEW_8000_TRUSTED=BLOCKED"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:443" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:443" 2>/dev/null) || true
 [ "$r" = "OK_443" ] && echo "NEW_443_TRUSTED=PASS" || echo "NEW_443_TRUSTED=BLOCKED"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6001" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:6001" 2>/dev/null) || true
 [ -z "$r" ] && echo "NEW_6001_TRUSTED=DROPPED" || echo "NEW_6001_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6002" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:6002" 2>/dev/null) || true
 [ -z "$r" ] && echo "NEW_6002_TRUSTED=DROPPED" || echo "NEW_6002_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8080" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:8080" 2>/dev/null) || true
 [ -z "$r" ] && echo "NEW_8080_TRUSTED=DROPPED" || echo "NEW_8080_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
@@ -189,7 +189,7 @@ r=$(ip netns exec bad timeout 2 socat - "TCP:192.168.99.1:443" 2>/dev/null) || t
 
 # UDP test: trusted source, allowed port 53
 conntrack -F 2>/dev/null || true
-r=$(echo "QUERY" | ip netns exec cli timeout 2 socat - "UDP:10.5.0.1:53" 2>/dev/null) || true # leak-scan:allow
+r=$(echo "QUERY" | ip netns exec cli timeout 2 socat - "UDP:198.51.100.1:53" 2>/dev/null) || true
 [ -n "$r" ] && echo "NEW_53_UDP_TRUSTED=PASS" || echo "NEW_53_UDP_TRUSTED=BLOCKED"
 
 # UDP test: untrusted source, port 53
@@ -204,15 +204,15 @@ nft delete table inet docker_filter
 conntrack -F 2>/dev/null || true
 nft -f /rules/new.nft
 
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:8000" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:8000" 2>/dev/null) || true
 [ "$r" = "OK_8000" ] && echo "RELOAD_8000_TRUSTED=PASS" || echo "RELOAD_8000_TRUSTED=BLOCKED"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6001" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:6001" 2>/dev/null) || true
 [ -z "$r" ] && echo "RELOAD_6001_TRUSTED=DROPPED" || echo "RELOAD_6001_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true
-r=$(ip netns exec cli timeout 2 socat - "TCP:10.5.0.1:6002" 2>/dev/null) || true # leak-scan:allow
+r=$(ip netns exec cli timeout 2 socat - "TCP:198.51.100.1:6002" 2>/dev/null) || true
 [ -z "$r" ] && echo "RELOAD_6002_TRUSTED=DROPPED" || echo "RELOAD_6002_TRUSTED=PASS"
 
 conntrack -F 2>/dev/null || true

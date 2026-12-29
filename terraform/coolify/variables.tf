@@ -1,7 +1,6 @@
 variable "coolify_endpoint" {
-  description = "Coolify API base URL"
+  description = "Coolify API base URL (set via TF_VAR_coolify_endpoint or -var-file)"
   type        = string
-  default     = "http://10.5.0.10:8000" # leak-scan:allow — private homelab MGMT VLAN
 }
 
 variable "coolify_token" {

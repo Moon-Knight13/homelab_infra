@@ -3,9 +3,11 @@
 # Ansible precedence: playbook group_vars (level 4) < inventory host_vars (level 8),
 # so the overlay inventory wins when it sets the same variable.
 coolify_enabled: true
-coolify_allowed_ips: "10.0.0.1,10.5.0.0/24,10.5.1.0/24"  # leak-scan:allow — private homelab MGMT + Trusted VLANs
 
-# Narrowed from RFC1918 to actual VLANs (MGMT + Trusted).
-nftables_docker_trusted_sources:  # leak-scan:allow — private homelab VLANs
-  - "10.5.0.0/24"  # leak-scan:allow — MGMT VLAN
-  - "10.5.1.0/24"  # leak-scan:allow — Trusted VLAN
+# Fail-closed: empty here, set in private overlay (host_vars for each host).
+# deploy-coolify asserts this is non-empty before configuring the API.
+coolify_allowed_ips: ""
+
+# Fail-closed: empty list = no trusted sources = all inbound-to-container
+# traffic dropped. Override in private overlay host_vars.
+nftables_docker_trusted_sources: []

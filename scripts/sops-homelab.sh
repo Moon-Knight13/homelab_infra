@@ -11,7 +11,8 @@
 #   validate <file>     — verify file is properly SOPS-encrypted
 #   decrypt <file>      — decrypt via sops (operator-only: requires interactive terminal)
 #   edit <file>         — open sops editor (operator-only: requires interactive terminal)
-#   show <category>     — show decrypted keys (operator-only: requires interactive terminal)
+#   show <category> [file] — show decrypted keys from all *.sops.yml files, or one file
+#                           (operator-only: requires interactive terminal)
 #   rotate-breakglass <hostname> [sops-file] — generate new diceware passphrases for a host
 #   check-key-perms     — verify age key file permissions
 #
@@ -168,11 +169,6 @@ case "$cmd" in
     category="${1:-}"
     [[ -z "$category" ]] && { echo "ERROR: show requires a category (coolify|breakglass|all)" >&2; exit 1; }
 
-    sops_file="${2:-ansible/inventory/group_vars/server.sops.yml}"
-    [[ ! -f "$sops_file" ]] && { echo "ERROR: file not found: $sops_file" >&2; exit 1; }
-
-    audit "show" "$sops_file" "category=$category"
-
     case "$category" in
       coolify)    filter='^(vault_coolify_|coolify_)' ;;
       breakglass) filter='_breakglass_' ;;
@@ -180,11 +176,43 @@ case "$cmd" in
       *)          echo "ERROR: unknown category '$category' — use coolify, breakglass, or all" >&2; exit 1 ;;
     esac
 
-    sops -d "$sops_file" 2>/dev/null | grep -E "$filter" || {
-      echo "No keys matched category '$category'" >&2
+    if [[ -n "${2:-}" ]]; then
+      sops_files=("$2")
+    else
+      mapfile -t sops_files < <(find ansible/inventory -name '*.sops.yml' -not -name '*.example' | sort)
+    fi
+
+    [[ ${#sops_files[@]} -eq 0 ]] && { echo "ERROR: no *.sops.yml files found in ansible/inventory" >&2; exit 1; }
+
+    found_any=false
+    for sops_file in "${sops_files[@]}"; do
+      [[ ! -f "$sops_file" ]] && { echo "ERROR: file not found: $sops_file" >&2; exit 1; }
+
+      audit "show" "$sops_file" "category=$category"
+
+      rel="${sops_file#ansible/inventory/}"
+      if [[ "$rel" =~ ^host_vars/([^/]+)/ ]]; then
+        label="${BASH_REMATCH[1]}"
+      elif [[ "$rel" =~ ^group_vars/([^/]+)/ ]]; then
+        label="${BASH_REMATCH[1]}"
+      else
+        label="$(basename "$sops_file" .sops.yml)"
+      fi
+
+      matched="$(sops -d "$sops_file" 2>/dev/null | grep -E "$filter" || true)"
+      [[ -z "$matched" ]] && continue
+
+      found_any=true
+      echo "=== $label ($rel) ==="
+      echo "$matched"
+      echo ""
+    done
+
+    if [[ "$found_any" != "true" ]]; then
+      echo "No keys matched category '$category' in any SOPS file" >&2
       exit 1
-    }
-    echo ""
+    fi
+
     if [[ "$category" == "breakglass" ]]; then
       cat <<'NOTICE'
 ╔══════════════════════════════════════════════════════════════╗

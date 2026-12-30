@@ -19,6 +19,17 @@
   failed_when: false
   tags: [drives]
 
+- name: Get RAID member devices before stopping array
+  ansible.builtin.shell:
+    cmd: >-
+      mdadm --detail /dev/md0 2>/dev/null
+      | awk '/\/dev\//{print $NF}'
+  register: nas_old_raid_members
+  changed_when: false
+  failed_when: false
+  when: nas_old_raid_check.rc == 0
+  tags: [drives]
+
 - name: Unmount old RAID array
   ansible.posix.mount:
     path: /srv/samba
@@ -30,17 +41,6 @@
   ansible.posix.mount:
     path: /srv/samba
     state: absent
-  when: nas_old_raid_check.rc == 0
-  tags: [drives]
-
-- name: Get RAID member devices
-  ansible.builtin.shell:
-    cmd: >-
-      mdadm --detail /dev/md0 2>/dev/null
-      | awk '/\/dev\//{print $NF}'
-  register: nas_old_raid_members
-  changed_when: false
-  failed_when: false
   when: nas_old_raid_check.rc == 0
   tags: [drives]
 
@@ -111,8 +111,9 @@
     fstype: "{{ nas_storage_filesystem }}"
     dev: "{{ item.0.device }}"
     opts: "-L {{ item.0.label }}"
+    force: "{{ item.1.stdout in ['linux_raid_member'] }}"
   loop: "{{ nas_storage_drives | zip(nas_drive_fs_check.results) | list }}"
-  when: item.1.stdout == ""
+  when: item.1.stdout != nas_storage_filesystem
   tags: [drives]
 
 - name: Get drive UUIDs

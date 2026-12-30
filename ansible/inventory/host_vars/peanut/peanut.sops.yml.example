@@ -2,7 +2,9 @@
 # To regenerate:
 #   python3 scripts/sops-generate-secret.py peanut_breakglass_root --type diceware --file ansible/inventory/host_vars/peanut/peanut.sops.yml
 #   python3 scripts/sops-generate-secret.py peanut_breakglass_deploy --type diceware --file ansible/inventory/host_vars/peanut/peanut.sops.yml
+#   scripts/sops-homelab.sh generate peanut_samba_deploy --type password --file ansible/inventory/host_vars/peanut/peanut.sops.yml
 #
 # DO NOT commit this file with real values unencrypted.
 peanut_breakglass_root: CHANGE_ME
 peanut_breakglass_deploy: CHANGE_ME
+peanut_samba_deploy: CHANGE_ME

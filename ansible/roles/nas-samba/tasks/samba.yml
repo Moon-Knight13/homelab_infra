@@ -28,7 +28,7 @@
 
 - name: Create media parent directory
   ansible.builtin.file:
-    path: "{{ nas_mount_point }}/media"
+    path: "{{ nas_media_base }}"
     state: directory
     owner: deploy
     group: deploy
@@ -37,7 +37,7 @@
 
 - name: Create media subdirectories
   ansible.builtin.file:
-    path: "{{ nas_mount_point }}/media/{{ item }}"
+    path: "{{ nas_media_base }}/{{ item }}"
     state: directory
     owner: deploy
     group: deploy
@@ -54,6 +54,17 @@
     mode: "0644"
     validate: "testparm -s %s"
   notify: restart smbd
+  tags: [samba]
+
+- name: Set Samba password for managed users
+  ansible.builtin.shell:
+    cmd: |
+      (echo "{{ _samba_pass }}"; echo "{{ _samba_pass }}") | smbpasswd -a -s {{ item }}
+  vars:
+    _samba_pass: "{{ lookup('vars', inventory_hostname ~ '_samba_' ~ item) }}"
+  loop: "{{ nas_samba_users }}"
+  no_log: true
+  changed_when: false
   tags: [samba]
 
 - name: Allow Samba ports through UFW

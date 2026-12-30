@@ -6,38 +6,33 @@
     owner: root
     group: root
     mode: "0755"
-  when: nas_mdadm_monitor_enabled
+  when: nas_smart_monitor_enabled
 
-- name: Deploy mdadm health check script
+- name: Deploy SMART health check script
   ansible.builtin.template:
-    src: mdadm-check.sh.j2
-    dest: /usr/local/bin/mdadm-check.sh
+    src: smart-check.sh.j2
+    dest: /usr/local/bin/smart-check.sh
     owner: root
     group: root
     mode: "0755"
-  when: nas_mdadm_monitor_enabled
+  when: nas_smart_monitor_enabled
 
-- name: Schedule mdadm health check via cron
+- name: Schedule SMART health check via cron
+  ansible.builtin.cron:
+    name: "NAS drive SMART health check"
+    minute: "*/5"
+    job: "/usr/local/bin/smart-check.sh"
+    user: root
+  when: nas_smart_monitor_enabled
+
+# ── Cleanup old mdadm monitoring ──────────────────────────────────────
+- name: Remove old mdadm check script
+  ansible.builtin.file:
+    path: /usr/local/bin/mdadm-check.sh
+    state: absent
+
+- name: Remove old mdadm cron job
   ansible.builtin.cron:
     name: "mdadm RAID health check"
-    minute: "*/5"
-    job: "/usr/local/bin/mdadm-check.sh"
+    state: absent
     user: root
-  when: nas_mdadm_monitor_enabled
-
-- name: Enable mdadm monitor daemon
-  ansible.builtin.lineinfile:
-    path: /etc/default/mdadm
-    regexp: '^AUTOCHECK='
-    line: 'AUTOCHECK=true'
-    create: true
-    mode: "0644"
-  when: nas_mdadm_monitor_enabled
-
-- name: Start mdadm monitor
-  ansible.builtin.service:
-    name: mdmonitor
-    enabled: true
-    state: started
-  failed_when: false
-  when: nas_mdadm_monitor_enabled

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Write per-drive SMART status to node-exporter textfile collector.
+set -euo pipefail
+
+COLLECTOR_DIR="{{ nas_textfile_collector_dir }}"
+PROM_FILE="${COLLECTOR_DIR}/smart.prom"
+TMP_FILE="${PROM_FILE}.$$"
+
+cat > "$TMP_FILE" <<'HEADER'
+# HELP smart_healthy Whether the drive passes SMART overall-health self-assessment.
+# TYPE smart_healthy gauge
+# HELP smart_temperature_celsius Current drive temperature in Celsius.
+# TYPE smart_temperature_celsius gauge
+# HELP smart_percentage_used NVMe percentage used indicator.
+# TYPE smart_percentage_used gauge
+HEADER
+
+{% for drive in nas_storage_drives %}
+device="{{ drive.device }}"
+label="{{ drive.label }}"
+
+if smartctl -H "$device" >/dev/null 2>&1; then
+  health=$(smartctl -H "$device" 2>/dev/null | grep -cE "PASSED|No Errors" || echo "0")
+  if [ "$health" -ge 1 ]; then
+    echo "smart_healthy{device=\"$label\"} 1" >> "$TMP_FILE"
+  else
+    echo "smart_healthy{device=\"$label\"} 0" >> "$TMP_FILE"
+  fi
+
+  temp=$(smartctl -A "$device" 2>/dev/null | awk '/^Temperature:/{print $2}' || echo "")
+  if [ -n "$temp" ]; then
+    echo "smart_temperature_celsius{device=\"$label\"} $temp" >> "$TMP_FILE"
+  fi
+
+  pct=$(smartctl -A "$device" 2>/dev/null | awk '/^Percentage Used:/{gsub(/%/,""); print $3}' || echo "")
+  if [ -n "$pct" ]; then
+    echo "smart_percentage_used{device=\"$label\"} $pct" >> "$TMP_FILE"
+  fi
+else
+  echo "smart_healthy{device=\"$label\"} 0" >> "$TMP_FILE"
+fi
+
+{% endfor %}
+mv "$TMP_FILE" "$PROM_FILE"

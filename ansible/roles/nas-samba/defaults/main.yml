@@ -1,22 +1,23 @@
 ---
-# RAID — set nas_raid_devices in private overlay host_vars (by-id paths).
-nas_raid_level: 1
-nas_raid_devices: []
-nas_raid_device: "/dev/md0"
-nas_raid_filesystem: "ext4"
-nas_mount_point: "/srv/samba"
+# Storage — set nas_storage_drives in private overlay host_vars (by-id paths).
+nas_storage_drives: []
+nas_storage_filesystem: "ext4"
 
 # Samba
 nas_samba_workgroup: "WORKGROUP"
 nas_samba_server_string: "NAS"
 nas_samba_shares:
+  - name: shared
+    path: "/srv/nas/data/shared"
+    comment: "Shared files"
+    read_only: false
   - name: backups
-    path: "/srv/samba/backups"
+    path: "/srv/nas/backup/backups"
     comment: "Backup target"
     read_only: false
-  - name: shared
-    path: "/srv/samba/shared"
-    comment: "Shared files"
+  - name: media
+    path: "/srv/nas/data/media"
+    comment: "Media library"
     read_only: false
 nas_samba_valid_users:
   - deploy
@@ -24,21 +25,26 @@ nas_samba_valid_users:
 # Set in private overlay inventory.
 nas_allowed_hosts: []
 
-# Media directories under nas_mount_point
+# Media directories created under nas_media_base.
+nas_media_base: "/srv/nas/data/media"
 nas_media_dirs:
   - movies
   - tv
   - music
   - downloads
 
+# Samba users — set passwords in SOPS (key: <hostname>_samba_<username>).
+nas_samba_users:
+  - deploy
+
 # Monitoring
-nas_mdadm_monitor_enabled: true
+nas_smart_monitor_enabled: true
 nas_textfile_collector_dir: "/var/lib/prometheus/node-exporter"
 
 # NFS
 nas_nfs_enabled: true
 nas_nfs_exports:
-  - path: "/srv/samba/media"
+  - path: "/srv/nas/data/media"
     options: "rw,sync,no_subtree_check,no_root_squash"
 
 # UFW

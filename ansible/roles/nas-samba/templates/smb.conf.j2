@@ -27,11 +27,3 @@
    browseable = yes
 
 {% endfor %}
-[media]
-   path = {{ nas_mount_point }}/media
-   comment = Media library
-   valid users = {{ nas_samba_valid_users | join(', ') }}
-   read only = no
-   create mask = 0664
-   directory mask = 0775
-   browseable = yes

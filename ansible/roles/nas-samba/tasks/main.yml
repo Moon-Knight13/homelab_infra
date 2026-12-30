@@ -1,5 +1,5 @@
 ---
-- name: RAID and storage setup
+- name: Storage setup
   ansible.builtin.import_tasks: drives.yml
   tags: [drives]
 
@@ -12,6 +12,6 @@
   tags: [nfs]
   when: nas_nfs_enabled
 
-- name: RAID monitoring
+- name: Drive monitoring
   ansible.builtin.import_tasks: monitoring.yml
   tags: [monitoring]

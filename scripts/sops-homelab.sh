@@ -167,13 +167,14 @@ case "$cmd" in
   show)
     require_tty "show"
     category="${1:-}"
-    [[ -z "$category" ]] && { echo "ERROR: show requires a category (coolify|breakglass|all)" >&2; exit 1; }
+    [[ -z "$category" ]] && { echo "ERROR: show requires a category (coolify|breakglass|samba|all)" >&2; exit 1; }
 
     case "$category" in
       coolify)    filter='^(vault_coolify_|coolify_)' ;;
       breakglass) filter='_breakglass_' ;;
+      samba)      filter='_samba_' ;;
       all)        filter='^[a-zA-Z_]' ;;
-      *)          echo "ERROR: unknown category '$category' — use coolify, breakglass, or all" >&2; exit 1 ;;
+      *)          echo "ERROR: unknown category '$category' — use coolify, breakglass, samba, or all" >&2; exit 1 ;;
     esac
 
     if [[ -n "${2:-}" ]]; then

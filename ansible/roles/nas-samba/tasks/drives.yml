@@ -1,89 +1,143 @@
 ---
-- name: Require nas_raid_devices to be set
+- name: Require nas_storage_drives to be set
   ansible.builtin.assert:
     that:
-      - nas_raid_devices | length > 0
+      - nas_storage_drives is sequence
+      - nas_storage_drives is not string
+      - nas_storage_drives | length > 0
     fail_msg: >-
-      nas_raid_devices is empty. Set it in private overlay host_vars
-      with /dev/disk/by-id/ paths for RAID member devices.
+      nas_storage_drives is empty. Set it in private overlay host_vars
+      with /dev/disk/by-id/ paths and mount points.
   tags: [drives]
 
-- name: Install mdadm
+# ── RAID cleanup (runs once if old md0 array detected) ─────────────────
+- name: Check for existing RAID array
+  ansible.builtin.command:
+    cmd: mdadm --detail /dev/md0
+  register: nas_old_raid_check
+  changed_when: false
+  failed_when: false
+  tags: [drives]
+
+- name: Unmount old RAID array
+  ansible.posix.mount:
+    path: /srv/samba
+    state: unmounted
+  when: nas_old_raid_check.rc == 0
+  tags: [drives]
+
+- name: Remove old RAID fstab entry
+  ansible.posix.mount:
+    path: /srv/samba
+    state: absent
+  when: nas_old_raid_check.rc == 0
+  tags: [drives]
+
+- name: Stop old RAID array
+  ansible.builtin.command:
+    cmd: mdadm --stop /dev/md0
+  when: nas_old_raid_check.rc == 0
+  tags: [drives]
+
+- name: Get RAID member devices
+  ansible.builtin.shell:
+    cmd: >-
+      mdadm --detail /dev/md0 2>/dev/null
+      | awk '/\/dev\//{print $NF}'
+  register: nas_old_raid_members
+  changed_when: false
+  failed_when: false
+  when: nas_old_raid_check.rc == 0
+  tags: [drives]
+
+- name: Zero superblocks on old RAID members
+  ansible.builtin.command:
+    cmd: mdadm --zero-superblock {{ item }}
+  loop: "{{ nas_old_raid_members.stdout_lines | default([]) }}"
+  when:
+    - nas_old_raid_check.rc == 0
+    - nas_old_raid_members.stdout_lines | default([]) | length > 0
+  tags: [drives]
+
+- name: Remove md0 from mdadm.conf
+  ansible.builtin.lineinfile:
+    path: /etc/mdadm/mdadm.conf
+    regexp: 'md0'
+    state: absent
+  when: nas_old_raid_check.rc == 0
+  failed_when: false
+  tags: [drives]
+
+- name: Update initramfs after RAID removal
+  ansible.builtin.command:
+    cmd: update-initramfs -u
+  when: nas_old_raid_check.rc == 0
+  changed_when: true
+  tags: [drives]
+
+# ── Per-drive setup ────────────────────────────────────────────────────
+- name: Verify drive devices exist
+  ansible.builtin.stat:
+    path: "{{ item.device }}"
+  register: nas_drive_stat
+  loop: "{{ nas_storage_drives }}"
+  tags: [drives]
+
+- name: Fail if any drive device is missing
+  ansible.builtin.fail:
+    msg: "Device {{ item.item.device }} does not exist — check by-id paths"
+  loop: "{{ nas_drive_stat.results }}"
+  when: not (item.stat.exists | default(false))
+  tags: [drives]
+
+- name: Install smartmontools
   ansible.builtin.apt:
-    name: mdadm
+    name: smartmontools
     state: present
   tags: [drives]
 
-- name: Check whether RAID array already exists
+- name: Check existing filesystem on drives
   ansible.builtin.command:
-    cmd: mdadm --detail {{ nas_raid_device }}
-  register: nas_raid_check
+    cmd: blkid -o value -s TYPE {{ item.device }}
+  register: nas_drive_fs_check
   changed_when: false
   failed_when: false
+  loop: "{{ nas_storage_drives }}"
+  tags: [drives]
 
-- name: Verify all member devices exist
-  ansible.builtin.stat:
-    path: "{{ item }}"
-  register: nas_device_stat
-  loop: "{{ nas_raid_devices }}"
-  when: nas_raid_check.rc != 0
-
-- name: Fail if any member device is missing
-  ansible.builtin.fail:
-    msg: "Device {{ item.item }} does not exist — check by-id paths"
-  loop: "{{ nas_device_stat.results | default([]) }}"
-  when:
-    - nas_raid_check.rc != 0
-    - not (item.stat.exists | default(false))
-
-- name: Create RAID{{ nas_raid_level }} array
-  ansible.builtin.command:
-    cmd: >-
-      mdadm --create --run {{ nas_raid_device }}
-      --level={{ nas_raid_level }}
-      --raid-devices={{ nas_raid_devices | length }}
-      --metadata=1.2
-      {{ nas_raid_devices | join(' ') }}
-  when: nas_raid_check.rc != 0
-
-- name: Check whether filesystem exists on array
-  ansible.builtin.command:
-    cmd: blkid -o value -s TYPE {{ nas_raid_device }}
-  register: nas_fs_check
-  changed_when: false
-  failed_when: false
-
-- name: Create {{ nas_raid_filesystem }} filesystem on array
+- name: Create ext4 filesystem on drives
   community.general.filesystem:
-    fstype: "{{ nas_raid_filesystem }}"
-    dev: "{{ nas_raid_device }}"
-  when: nas_fs_check.stdout == ""
+    fstype: "{{ nas_storage_filesystem }}"
+    dev: "{{ item.0.device }}"
+    opts: "-L {{ item.0.label }}"
+  loop: "{{ nas_storage_drives | zip(nas_drive_fs_check.results) | list }}"
+  when: item.1.stdout == ""
+  tags: [drives]
 
-- name: Create mount point
+- name: Get drive UUIDs
+  ansible.builtin.command:
+    cmd: blkid -o value -s UUID {{ item.device }}
+  register: nas_drive_uuids
+  changed_when: false
+  loop: "{{ nas_storage_drives }}"
+  tags: [drives]
+
+- name: Create mount points
   ansible.builtin.file:
-    path: "{{ nas_mount_point }}"
+    path: "{{ item.mount }}"
     state: directory
     owner: root
     group: root
     mode: "0755"
+  loop: "{{ nas_storage_drives }}"
+  tags: [drives]
 
-- name: Mount RAID array
+- name: Mount drives by UUID
   ansible.posix.mount:
-    path: "{{ nas_mount_point }}"
-    src: "{{ nas_raid_device }}"
-    fstype: "{{ nas_raid_filesystem }}"
+    path: "{{ item.0.mount }}"
+    src: "UUID={{ item.1.stdout }}"
+    fstype: "{{ nas_storage_filesystem }}"
     opts: defaults,noatime
     state: mounted
-
-- name: Read current mdadm.conf
-  ansible.builtin.command:
-    cmd: grep -c '{{ nas_raid_device }}' /etc/mdadm/mdadm.conf
-  register: nas_mdadm_conf_check
-  changed_when: false
-  failed_when: false
-
-- name: Save mdadm configuration
-  ansible.builtin.shell:
-    cmd: mdadm --detail --scan >> /etc/mdadm/mdadm.conf
-  when: nas_mdadm_conf_check.stdout | default('0') | int == 0
-  notify: update initramfs
+  loop: "{{ nas_storage_drives | zip(nas_drive_uuids.results) | list }}"
+  tags: [drives]

@@ -11,6 +11,7 @@
     state: directory
     mode: "0700"
   delegate_to: localhost
+  throttle: 1
   run_once: true
 
 - name: Ensure Include directive in SSH config
@@ -21,6 +22,7 @@
     create: true
     mode: "0600"
   delegate_to: localhost
+  throttle: 1
   run_once: true
 
 - name: Check for existing manual SSH config entry
@@ -32,6 +34,7 @@
   changed_when: false
   failed_when: false
   delegate_to: localhost
+  throttle: 1
 
 - name: Warn about manual SSH config entry
   ansible.builtin.debug:
@@ -55,14 +58,16 @@
     create: true
     mode: "0600"
   delegate_to: localhost
+  throttle: 1
 
 - name: Update controller /etc/hosts for managed host
   ansible.builtin.lineinfile:
     path: /etc/hosts
-    regexp: '^\S+\s+{{ inventory_hostname }}(\s|$)'
+    regexp: '^\S+\s+{{ inventory_hostname | regex_escape }}(\s|$)'
     line: "{{ ansible_host }} {{ inventory_hostname }}"
     state: present
   delegate_to: localhost
   become: true
+  throttle: 1
   tags: [hosts]
   when: ssh_controller_hosts_enabled

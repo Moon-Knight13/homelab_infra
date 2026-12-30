@@ -82,12 +82,18 @@
     proto: tcp
 
 - name: Manage SSH key lifecycle
-  ansible.builtin.import_tasks: ssh-key-lifecycle.yml
+  ansible.builtin.include_tasks:
+    file: ssh-key-lifecycle.yml
+    apply:
+      tags: [ssh-keys]
   tags: [ssh-keys]
   when: ssh_key_lifecycle_enabled
 
 - name: Manage controller SSH config
-  ansible.builtin.import_tasks: ssh-controller-config.yml
+  ansible.builtin.include_tasks:
+    file: ssh-controller-config.yml
+    apply:
+      tags: [ssh-keys, ssh-config]
   tags: [ssh-keys, ssh-config]
   when: ssh_key_lifecycle_enabled
 

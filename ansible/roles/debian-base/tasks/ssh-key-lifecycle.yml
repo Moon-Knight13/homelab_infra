@@ -17,6 +17,7 @@
     path: "{{ ssh_key_dir }}/homelab_{{ inventory_hostname }}_ed25519"
   register: _ssh_host_key_stat
   delegate_to: localhost
+  throttle: 1
 
 - name: Assert bootstrap keys present for first deployment
   ansible.builtin.assert:
@@ -38,11 +39,11 @@
     regenerate: never
   register: _ssh_host_keypair
   delegate_to: localhost
+  throttle: 1
 
 - name: Set authorized keys for deploy user (exclusive)
   ansible.posix.authorized_key:
-    user: deploy
+    user: "{{ ssh_controller_config_user | default('deploy') }}"
     key: "{{ ([_ssh_host_keypair.public_key | trim] + (ssh_authorized_keys | default([]))) | join('\n') }}"
     state: present
     exclusive: true
-  no_log: true

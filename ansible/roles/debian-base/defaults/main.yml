@@ -18,6 +18,14 @@ debian_base_packages:
   - unattended-upgrades
   - apt-listchanges
 
+# --- SSH key lifecycle ---
+ssh_key_lifecycle_enabled: true
+ssh_key_dir: "~/.ssh"
+ssh_key_comment: "homelab-{{ inventory_hostname }}"
+ssh_authorized_keys: []
+ssh_controller_config_user: deploy
+ssh_controller_hosts_enabled: true
+
 debian_base_fail2ban: true
 debian_base_fail2ban_ssh_maxretry: 5
 debian_base_fail2ban_ssh_bantime: 3600

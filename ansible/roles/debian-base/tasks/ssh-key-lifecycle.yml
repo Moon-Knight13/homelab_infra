@@ -1,0 +1,48 @@
+---
+# Per-host SSH key lifecycle.
+#
+# Generates a unique ed25519 keypair on the controller for each managed host,
+# merges the generated public key with any overlay-provided keys, and sets
+# authorized_keys on the target in exclusive mode.
+#
+# Lifecycle:
+#   1. Preseed installs initial deploy key on target (bootstrap)
+#   2. Operator adds preseed pubkey to ssh_authorized_keys in overlay
+#   3. First Ansible run generates per-host key, adds it alongside preseed
+#   4. Operator verifies per-host key, removes preseed from overlay
+#   5. Next Ansible run revokes preseed key via exclusive mode
+
+- name: Check for existing per-host key on controller
+  ansible.builtin.stat:
+    path: "{{ ssh_key_dir }}/homelab_{{ inventory_hostname }}_ed25519"
+  register: _ssh_host_key_stat
+  delegate_to: localhost
+
+- name: Assert bootstrap keys present for first deployment
+  ansible.builtin.assert:
+    that:
+      - ssh_authorized_keys | default([]) | length > 0
+    fail_msg: >-
+      No per-host key exists yet at
+      {{ ssh_key_dir }}/homelab_{{ inventory_hostname }}_ed25519
+      and ssh_authorized_keys is empty. Include the preseed public key in
+      ssh_authorized_keys before first run to prevent lockout on
+      {{ inventory_hostname }}.
+  when: not _ssh_host_key_stat.stat.exists
+
+- name: Generate per-host SSH keypair on controller
+  community.crypto.openssh_keypair:
+    path: "{{ ssh_key_dir }}/homelab_{{ inventory_hostname }}_ed25519"
+    type: ed25519
+    comment: "{{ ssh_key_comment }}"
+    regenerate: never
+  register: _ssh_host_keypair
+  delegate_to: localhost
+
+- name: Set authorized keys for deploy user (exclusive)
+  ansible.posix.authorized_key:
+    user: deploy
+    key: "{{ ([_ssh_host_keypair.public_key | trim] + (ssh_authorized_keys | default([]))) | join('\n') }}"
+    state: present
+    exclusive: true
+  no_log: true

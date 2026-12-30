@@ -1,0 +1,68 @@
+---
+# Controller-side SSH config and /etc/hosts management.
+#
+# Maintains per-host SSH config blocks in ~/.ssh/config.d/homelab and
+# optionally adds hostname-to-IP entries in /etc/hosts on the controller.
+# Each managed host gets its own marked block so hosts don't clobber each other.
+
+- name: Ensure SSH config.d directory exists on controller
+  ansible.builtin.file:
+    path: "{{ ssh_key_dir }}/config.d"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  run_once: true
+
+- name: Ensure Include directive in SSH config
+  ansible.builtin.lineinfile:
+    path: "{{ ssh_key_dir }}/config"
+    line: "Include config.d/*"
+    insertbefore: BOF
+    create: true
+    mode: "0600"
+  delegate_to: localhost
+  run_once: true
+
+- name: Check for existing manual SSH config entry
+  ansible.builtin.command:
+    cmd: >-
+      grep -n "^Host\s\+{{ inventory_hostname }}\b"
+      "{{ ssh_key_dir }}/config"
+  register: _ssh_manual_entry
+  changed_when: false
+  failed_when: false
+  delegate_to: localhost
+
+- name: Warn about manual SSH config entry
+  ansible.builtin.debug:
+    msg: >-
+      Manual SSH config entry for {{ inventory_hostname }} found in
+      {{ ssh_key_dir }}/config ({{ _ssh_manual_entry.stdout | trim }}).
+      Remove it — config.d/homelab takes precedence only when Include
+      is first in the file.
+  when: _ssh_manual_entry.rc == 0
+
+- name: Deploy per-host SSH config block
+  ansible.builtin.blockinfile:
+    path: "{{ ssh_key_dir }}/config.d/homelab"
+    marker: "# {mark} ANSIBLE MANAGED - homelab-{{ inventory_hostname }}"
+    block: |
+      Host {{ inventory_hostname }}
+          HostName {{ ansible_host }}
+          User {{ ssh_controller_config_user }}
+          IdentityFile {{ ssh_key_dir }}/homelab_{{ inventory_hostname }}_ed25519
+          IdentitiesOnly yes
+    create: true
+    mode: "0600"
+  delegate_to: localhost
+
+- name: Update controller /etc/hosts for managed host
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^\S+\s+{{ inventory_hostname }}(\s|$)'
+    line: "{{ ansible_host }} {{ inventory_hostname }}"
+    state: present
+  delegate_to: localhost
+  become: true
+  tags: [hosts]
+  when: ssh_controller_hosts_enabled

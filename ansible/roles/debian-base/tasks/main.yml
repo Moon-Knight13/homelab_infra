@@ -81,10 +81,23 @@
     port: "{{ sshd_port }}"
     proto: tcp
 
-- name: Manage SSH authorized keys
+- name: Manage SSH key lifecycle
+  ansible.builtin.import_tasks: ssh-key-lifecycle.yml
+  tags: [ssh-keys]
+  when: ssh_key_lifecycle_enabled
+
+- name: Manage controller SSH config
+  ansible.builtin.import_tasks: ssh-controller-config.yml
+  tags: [ssh-keys, ssh-config]
+  when: ssh_key_lifecycle_enabled
+
+- name: Manage SSH authorized keys (legacy, lifecycle disabled)
   ansible.builtin.import_tasks: ssh-keys.yml
   tags: [ssh-keys]
-  when: ssh_authorized_keys is defined and ssh_authorized_keys | length > 0
+  when:
+    - not ssh_key_lifecycle_enabled
+    - ssh_authorized_keys is defined
+    - ssh_authorized_keys | length > 0
 
 - name: Set breakglass passwords
   ansible.builtin.import_tasks: breakglass.yml

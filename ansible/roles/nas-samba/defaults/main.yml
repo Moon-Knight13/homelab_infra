@@ -33,7 +33,7 @@ nas_media_dirs:
   - music
   - downloads
 
-# Samba users — set passwords in SOPS (key: <hostname>_samba_<username>).
+# Samba users — passwords auto-generated in SOPS during deploy (key: <hostname>_samba_<username>).
 nas_samba_users:
   - deploy
 

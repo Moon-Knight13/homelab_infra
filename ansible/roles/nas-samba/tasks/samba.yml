@@ -56,6 +56,37 @@
   notify: restart smbd
   tags: [samba]
 
+- name: Ensure samba password exists in SOPS for each user
+  ansible.builtin.command:
+    cmd: >-
+      {{ _sops_homelab }} generate
+      {{ inventory_hostname }}_samba_{{ item }}
+      --file {{ _sops_file }}
+  vars:
+    _sops_homelab: "{{ playbook_dir }}/../../scripts/sops-homelab.sh"
+    _sops_file: >-
+      {{ playbook_dir }}/../../ansible/inventory/host_vars/{{
+        inventory_hostname }}/{{ inventory_hostname }}.sops.yml
+  delegate_to: localhost
+  become: false
+  loop: "{{ nas_samba_users }}"
+  register: _samba_gen
+  changed_when: "'generated:' in _samba_gen.stdout"
+  failed_when:
+    - _samba_gen.rc != 0
+    - "'already exists' not in _samba_gen.stderr"
+  no_log: true
+  tags: [samba]
+
+- name: Reload SOPS secrets after generating samba passwords
+  community.sops.load_vars:
+    file: >-
+      {{ playbook_dir }}/../../ansible/inventory/host_vars/{{
+        inventory_hostname }}/{{ inventory_hostname }}.sops.yml
+  no_log: true
+  when: _samba_gen.results | selectattr('changed') | list | length > 0
+  tags: [samba]
+
 - name: Set Samba password for managed users
   ansible.builtin.shell:
     cmd: |

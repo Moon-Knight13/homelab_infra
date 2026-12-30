@@ -6,3 +6,5 @@ collections:
     version: ">=9.0.0"
   - name: ansible.posix
     version: ">=1.6.0"
+  - name: community.crypto
+    version: ">=2.18.0"

@@ -11,6 +11,7 @@
     state: directory
     mode: "0700"
   delegate_to: localhost
+  become: false
   throttle: 1
   run_once: true
 
@@ -22,6 +23,7 @@
     create: true
     mode: "0600"
   delegate_to: localhost
+  become: false
   throttle: 1
   run_once: true
 
@@ -34,6 +36,7 @@
   changed_when: false
   failed_when: false
   delegate_to: localhost
+  become: false
   throttle: 1
 
 - name: Warn about manual SSH config entry
@@ -58,6 +61,7 @@
     create: true
     mode: "0600"
   delegate_to: localhost
+  become: false
   throttle: 1
 
 - name: Update controller /etc/hosts for managed host
@@ -70,4 +74,4 @@
   become: true
   throttle: 1
   tags: [hosts]
-  when: ssh_controller_hosts_enabled
+  when: ssh_controller_hosts_enabled | bool

@@ -17,6 +17,7 @@
     path: "{{ ssh_key_dir }}/homelab_{{ inventory_hostname }}_ed25519"
   register: _ssh_host_key_stat
   delegate_to: localhost
+  become: false
   throttle: 1
 
 - name: Assert bootstrap keys present for first deployment
@@ -39,6 +40,7 @@
     regenerate: never
   register: _ssh_host_keypair
   delegate_to: localhost
+  become: false
   throttle: 1
 
 - name: Set authorized keys for deploy user (exclusive)

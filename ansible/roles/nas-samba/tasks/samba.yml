@@ -102,6 +102,7 @@
     - "'already exists' not in _samba_gen.stderr"
   no_log: true
   tags: [samba]
+  when: vault_secret_source == "sops"
 
 - name: Reload SOPS secrets after generating samba passwords
   community.sops.load_vars:
@@ -109,10 +110,12 @@
       {{ playbook_dir }}/../../ansible/inventory/host_vars/{{
         inventory_hostname }}/{{ inventory_hostname }}.sops.yml
   no_log: true
-  when: _samba_gen.results | selectattr('changed') | list | length > 0
+  when:
+    - vault_secret_source == "sops"
+    - _samba_gen.results | default([]) | selectattr('changed') | list | length > 0
   tags: [samba]
 
-- name: Set Samba password for managed users
+- name: Set Samba password for managed users (SOPS)
   ansible.builtin.shell:
     cmd: |
       (echo "{{ _samba_pass }}"; echo "{{ _samba_pass }}") | smbpasswd -a -s {{ item }}
@@ -122,6 +125,22 @@
   no_log: true
   changed_when: false
   tags: [samba]
+  when: vault_secret_source == "sops"
+
+- name: Set Samba password for managed users (Vault)
+  ansible.builtin.shell:
+    cmd: |
+      (echo "{{ _samba_pass }}"; echo "{{ _samba_pass }}") | smbpasswd -a -s {{ item }}
+  vars:
+    _samba_pass: >-
+      {{ lookup('community.hashi_vault.vault_kv2_get',
+         'samba/' ~ inventory_hostname ~ '/' ~ item,
+         engine_mount_point=vault_kv_mount_point | default('secret'))['secret']['value'] }}
+  loop: "{{ nas_samba_users | map(attribute='name') }}"
+  no_log: true
+  changed_when: false
+  tags: [samba]
+  when: vault_secret_source == "vault"
 
 - name: Allow Samba ports through UFW
   community.general.ufw:

@@ -1,0 +1,12 @@
+[Unit]
+Description=Vault auto-unseal after Docker starts
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart={{ vault_auto_unseal_script }}
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=multi-user.target

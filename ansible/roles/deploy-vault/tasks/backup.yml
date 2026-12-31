@@ -1,0 +1,56 @@
+---
+- name: Create Vault backup directory
+  ansible.builtin.file:
+    path: "{{ vault_backup_dir }}"
+    state: directory
+    mode: "0700"
+    owner: root
+    group: root
+
+- name: Deploy Vault backup script
+  ansible.builtin.template:
+    src: vault-backup.sh.j2
+    dest: "{{ vault_backup_script }}"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Deploy Vault backup systemd service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/vault-backup.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Vault data backup
+
+      [Service]
+      Type=oneshot
+      ExecStart={{ vault_backup_script }}
+  notify: reload systemd
+
+- name: Deploy Vault backup systemd timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/vault-backup.timer
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Vault daily backup timer
+
+      [Timer]
+      OnCalendar=*-*-* {{ vault_backup_hour }}:{{ vault_backup_minute }}:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+  notify: reload systemd
+
+- name: Enable and start Vault backup timer
+  ansible.builtin.systemd:
+    name: vault-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true

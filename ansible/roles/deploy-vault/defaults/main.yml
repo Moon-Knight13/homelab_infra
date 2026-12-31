@@ -1,0 +1,37 @@
+---
+vault_version: "1.18"
+vault_port: 8200
+vault_ui_enabled: true
+
+vault_addr: "https://vault.{{ coolify_tls_domain | default('home.lab') }}"
+vault_internal_addr: "http://127.0.0.1:{{ vault_port }}"
+
+# Init parameters (1/1 for homelab — auto-unseal makes multi-share pointless)
+vault_init_key_shares: 1
+vault_init_key_threshold: 1
+
+# Auto-unseal — file-based, root-only on host
+vault_unseal_keys_file: "/root/.vault-unseal-keys"
+vault_auto_unseal_script: "/usr/local/sbin/vault-auto-unseal.sh"
+
+# Backup
+vault_backup_enabled: true
+vault_backup_dir: "/data/vault-backups"
+vault_backup_script: "/usr/local/sbin/vault-backup.sh"
+vault_backup_hour: "3"
+vault_backup_minute: "0"
+vault_backup_retention_days: 7
+
+# KV engine
+vault_kv_mount_point: "secret"
+
+# AppRole
+vault_approle_role_name: "ansible-deploy"
+vault_policy_name: "ansible-deploy"
+
+# Coolify deployment
+vault_coolify_project_name: "vault"
+vault_coolify_compose_path: "containers/vault/docker-compose.yml"
+
+# Traefik route — deployed to Coolify's dynamic config directory
+vault_traefik_config_dir: "{{ coolify_data_dir | default('/data/coolify') }}/proxy/dynamic"

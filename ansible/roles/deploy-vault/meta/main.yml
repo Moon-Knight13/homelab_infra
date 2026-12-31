@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: deploy-vault
+  description: >-
+    Deploy HashiCorp Vault on Coolify with file storage,
+    auto-unseal, AppRole auth, KV v2 engine, and backup schedule
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies:
+  - role: deploy-coolify

@@ -1,0 +1,151 @@
+---
+- name: Check Vault init status
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/init"
+    method: GET
+  register: _vault_init_status
+
+- name: Initialize Vault
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/init"
+    method: PUT
+    body_format: json
+    body:
+      secret_shares: "{{ vault_init_key_shares }}"
+      secret_threshold: "{{ vault_init_key_threshold }}"
+    status_code: 200
+  register: _vault_init_result
+  when: not _vault_init_status.json.initialized
+  no_log: true
+
+- name: Store unseal keys to host file
+  ansible.builtin.copy:
+    content: "{{ _vault_init_result.json.keys | join('\n') }}\n"
+    dest: "{{ vault_unseal_keys_file }}"
+    owner: root
+    group: root
+    mode: "0400"
+  when: _vault_init_result is not skipped
+  no_log: true
+
+- name: Store root token for this run
+  ansible.builtin.set_fact:
+    _vault_root_token: "{{ _vault_init_result.json.root_token }}"
+  when: _vault_init_result is not skipped
+  no_log: true
+
+- name: Warn operator to save root token
+  ansible.builtin.debug:
+    msg: >-
+      Vault initialized. Root token has been set for this playbook run.
+      Unseal keys stored at {{ vault_unseal_keys_file }}.
+      OPERATOR: save the root token from vault init output to a secure location.
+  when: _vault_init_result is not skipped
+
+- name: Check Vault seal status
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/seal-status"
+    method: GET
+  register: _vault_seal_status
+
+- name: Unseal Vault
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/unseal"
+    method: PUT
+    body_format: json
+    body:
+      key: "{{ item }}"
+    status_code: 200
+  loop: "{{ _vault_init_result.json.keys | default([]) }}"
+  when:
+    - _vault_seal_status.json.sealed
+    - _vault_init_result is not skipped
+  no_log: true
+
+- name: Unseal Vault from stored keys (existing install)
+  ansible.builtin.shell:
+    cmd: |
+      while IFS= read -r key; do
+        [ -z "$key" ] && continue
+        curl -sf -X PUT "{{ vault_internal_addr }}/v1/sys/unseal" \
+          -H "Content-Type: application/json" \
+          -d "{\"key\": \"$key\"}"
+      done < "{{ vault_unseal_keys_file }}"
+  when:
+    - _vault_seal_status.json.sealed
+    - _vault_init_result is skipped
+  no_log: true
+  changed_when: true
+
+- name: Deploy auto-unseal script
+  ansible.builtin.template:
+    src: vault-auto-unseal.sh.j2
+    dest: "{{ vault_auto_unseal_script }}"
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Deploy auto-unseal systemd service
+  ansible.builtin.template:
+    src: vault-auto-unseal.service.j2
+    dest: /etc/systemd/system/vault-auto-unseal.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload systemd
+
+- name: Enable auto-unseal service
+  ansible.builtin.systemd:
+    name: vault-auto-unseal.service
+    enabled: true
+    daemon_reload: true
+
+- name: Set root token from existing init (operator-provided)
+  ansible.builtin.set_fact:
+    _vault_root_token: "{{ vault_root_token }}"
+  when:
+    - _vault_init_result is skipped
+    - vault_root_token is defined
+  no_log: true
+
+- name: Check if KV v2 engine is enabled
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/mounts"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ _vault_root_token }}"
+    status_code: 200
+  register: _vault_mounts
+  when: _vault_root_token is defined
+  no_log: true
+
+- name: Enable KV v2 secrets engine
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/mounts/{{ vault_kv_mount_point }}"
+    method: POST
+    headers:
+      X-Vault-Token: "{{ _vault_root_token }}"
+    body_format: json
+    body:
+      type: kv
+      options:
+        version: "2"
+    status_code: [200, 204]
+  when:
+    - _vault_root_token is defined
+    - _vault_mounts is not skipped
+    - (vault_kv_mount_point ~ '/') not in (_vault_mounts.json.data | default(_vault_mounts.json) | default({}))
+  no_log: true
+
+- name: Write Ansible deploy policy
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/policies/acl/{{ vault_policy_name }}"
+    method: PUT
+    headers:
+      X-Vault-Token: "{{ _vault_root_token }}"
+    body_format: json
+    body:
+      policy: "{{ lookup('template', 'vault-policy-ansible.hcl.j2') }}"
+    status_code: [200, 204]
+  when: _vault_root_token is defined
+  no_log: true

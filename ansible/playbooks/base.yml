@@ -1,0 +1,26 @@
+---
+# Base hardening — all hosts.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/base.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/base.yml --limit legion
+
+- name: Base hardening — all hosts
+  hosts: all
+  become: true
+  pre_tasks:
+    - name: Load group SOPS secrets (server)
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
+      no_log: true
+      tags: [always]
+      when: inventory_hostname in groups.get('server', [])
+
+    - name: Load per-host SOPS secrets
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../../ansible/inventory/host_vars/{{ inventory_hostname }}/{{ inventory_hostname }}.sops.yml"
+      no_log: true
+      tags: [always]
+      ignore_errors: true
+  roles:
+    - debian-base

@@ -1,0 +1,14 @@
+---
+# Docker host setup — server, ai_compute, game_server groups.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/docker.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/docker.yml --tags nftables-docker
+
+- name: Docker hosts — server, ai_compute, game_server
+  hosts: server:ai_compute:game_server
+  become: true
+  roles:
+    - docker-host
+    - role: nftables-docker
+      tags: [nftables-docker]

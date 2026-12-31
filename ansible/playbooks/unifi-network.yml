@@ -1,0 +1,13 @@
+---
+# Network validation — server only.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/unifi-network.yml
+#
+# For applying network config to the UniFi gateway itself, use apply-network.yml.
+
+- name: Network validation
+  hosts: server
+  become: true
+  roles:
+    - unifi-network

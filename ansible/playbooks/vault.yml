@@ -1,0 +1,22 @@
+---
+# HashiCorp Vault — server only.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/vault.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/vault.yml --tags deploy
+#   ansible-playbook -i <inventory> ansible/playbooks/vault.yml --tags configure
+#   ansible-playbook -i <inventory> ansible/playbooks/vault.yml --check --diff
+
+- name: Vault secret management — server only
+  hosts: server
+  become: true
+  pre_tasks:
+    - name: Load SOPS-encrypted secrets for Vault
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
+      no_log: true
+      tags: [always]
+      when: vault_enabled | default(false)
+  roles:
+    - role: deploy-vault
+      when: vault_enabled | default(false)

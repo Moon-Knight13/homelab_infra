@@ -19,8 +19,6 @@ nas_samba_shares:
     path: "/srv/nas/data/media"
     comment: "Media library"
     read_only: false
-nas_samba_valid_users:
-  - deploy
 # Fail-closed: empty = no hosts allowed (play asserts non-empty).
 # Set in private overlay inventory.
 nas_allowed_hosts: []
@@ -33,9 +31,20 @@ nas_media_dirs:
   - music
   - downloads
 
-# Samba users — passwords auto-generated in SOPS during deploy (key: <hostname>_samba_<username>).
+# Samba user group — all Samba users are members for shared file access.
+nas_samba_group: "nas-users"
+
+# Samba users — passwords auto-generated in SOPS during deploy
+# (key: <hostname>_samba_<username>).
+# create_user: false skips system account creation (for users managed elsewhere).
+# shares: list of share names this user may access.
 nas_samba_users:
-  - deploy
+  - name: deploy
+    create_user: false
+    shares:
+      - shared
+      - backups
+      - media
 
 # Monitoring
 nas_smart_monitor_enabled: true

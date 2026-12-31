@@ -17,13 +17,20 @@
    hosts deny = ALL
 
 {% for share in nas_samba_shares %}
+{%- set _valid = [] -%}
+{%- for user in nas_samba_users -%}
+{%- if share.name in user.shares -%}
+{%- set _ = _valid.append(user.name) -%}
+{%- endif -%}
+{%- endfor %}
 [{{ share.name }}]
    path = {{ share.path }}
    comment = {{ share.comment | default('') }}
-   valid users = {{ nas_samba_valid_users | join(', ') }}
+   valid users = {{ _valid | join(', ') }}
+   force group = {{ nas_samba_group }}
    read only = {{ 'yes' if share.read_only | default(false) else 'no' }}
    create mask = 0660
-   directory mask = 0770
+   directory mask = 2770
    browseable = yes
 
 {% endfor %}

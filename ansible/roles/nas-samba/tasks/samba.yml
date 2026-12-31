@@ -16,13 +16,37 @@
     state: present
   tags: [samba]
 
+- name: Create Samba users group
+  ansible.builtin.group:
+    name: "{{ nas_samba_group }}"
+    state: present
+  tags: [samba]
+
+- name: Create Samba-only user accounts
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    shell: /usr/sbin/nologin
+    create_home: false
+    state: present
+  loop: "{{ nas_samba_users }}"
+  when: item.create_user | default(true)
+  tags: [samba]
+
+- name: Add Samba users to shared group
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: "{{ nas_samba_group }}"
+    append: true
+  loop: "{{ nas_samba_users }}"
+  tags: [samba]
+
 - name: Create share directories
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
-    owner: deploy
-    group: deploy
-    mode: "0770"
+    owner: root
+    group: "{{ nas_samba_group }}"
+    mode: "2770"
   loop: "{{ nas_samba_shares }}"
   tags: [samba]
 
@@ -30,18 +54,18 @@
   ansible.builtin.file:
     path: "{{ nas_media_base }}"
     state: directory
-    owner: deploy
-    group: deploy
-    mode: "0775"
+    owner: root
+    group: "{{ nas_samba_group }}"
+    mode: "2775"
   tags: [samba, media]
 
 - name: Create media subdirectories
   ansible.builtin.file:
     path: "{{ nas_media_base }}/{{ item }}"
     state: directory
-    owner: deploy
-    group: deploy
-    mode: "0775"
+    owner: root
+    group: "{{ nas_samba_group }}"
+    mode: "2775"
   loop: "{{ nas_media_dirs }}"
   tags: [samba, media]
 
@@ -69,7 +93,7 @@
         inventory_hostname }}/{{ inventory_hostname }}.sops.yml
   delegate_to: localhost
   become: false
-  loop: "{{ nas_samba_users }}"
+  loop: "{{ nas_samba_users | map(attribute='name') }}"
   register: _samba_gen
   changed_when: "'generated:' in _samba_gen.stdout"
   failed_when:
@@ -93,7 +117,7 @@
       (echo "{{ _samba_pass }}"; echo "{{ _samba_pass }}") | smbpasswd -a -s {{ item }}
   vars:
     _samba_pass: "{{ lookup('vars', inventory_hostname ~ '_samba_' ~ item) }}"
-  loop: "{{ nas_samba_users }}"
+  loop: "{{ nas_samba_users | map(attribute='name') }}"
   no_log: true
   changed_when: false
   tags: [samba]

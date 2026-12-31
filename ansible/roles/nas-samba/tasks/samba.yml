@@ -86,6 +86,7 @@
       {{ _sops_homelab }} generate
       {{ inventory_hostname }}_samba_{{ item }}
       --file {{ _sops_file }}
+      --type diceware
   vars:
     _sops_homelab: "{{ playbook_dir }}/../../scripts/sops-homelab.sh"
     _sops_file: >-

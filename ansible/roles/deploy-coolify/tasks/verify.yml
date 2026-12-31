@@ -17,6 +17,27 @@
     fail_msg: "No servers returned from Coolify API"
     success_msg: "Coolify API verified — {{ api_response.json | length }} server(s) found"
 
+- name: Check admin 2FA status
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec coolify php artisan tinker
+      --execute="echo User::where('email', '{{ coolify_admin_email }}')->value('two_factor_confirmed_at') ?? 'NULL';"
+  register: admin_2fa_status
+  changed_when: false
+  no_log: true
+  when: coolify_verify_2fa | default(true)
+
+- name: Verify admin 2FA is enabled
+  ansible.builtin.assert:
+    that:
+      - admin_2fa_status.stdout | trim != 'NULL'
+      - admin_2fa_status.stdout | trim | length > 0
+    fail_msg: >-
+      Admin 2FA is NOT enabled. Enable TOTP in the Coolify UI before
+      deploying to production. See issue #109.
+    success_msg: "Admin 2FA verified (confirmed {{ admin_2fa_status.stdout | trim }})"
+  when: coolify_verify_2fa | default(true)
+
 - name: Show Coolify deployment summary
   ansible.builtin.debug:
     msg:

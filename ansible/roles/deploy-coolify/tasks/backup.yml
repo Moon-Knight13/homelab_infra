@@ -48,6 +48,7 @@
       Environment=COOLIFY_BACKUP_DIR={{ coolify_backup_dir }}
       Environment=COOLIFY_DATA_DIR={{ coolify_data_dir }}
       Environment=COOLIFY_BACKUP_RETENTION_DAYS={{ coolify_backup_retention_days }}
+      Environment=COOLIFY_TF_STATE_DIR={{ coolify_backup_tf_state_dir }}
   notify: reload systemd
 
 - name: Deploy Coolify backup systemd timer

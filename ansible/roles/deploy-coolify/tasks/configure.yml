@@ -34,6 +34,36 @@
     path: "{{ coolify_data_dir }}/source/configure-instance.php"
     state: absent
 
+- name: Template notification configuration script
+  ansible.builtin.template:
+    src: configure-notifications.php.j2
+    dest: "{{ coolify_data_dir }}/source/configure-notifications.php"
+    mode: "0600"
+  no_log: true
+  when: coolify_discord_webhook_url | default('') | length > 0
+
+- name: Apply notification configuration via artisan tinker
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec coolify
+      php artisan tinker --execute="$(cat {{ coolify_data_dir }}/source/configure-notifications.php)"
+  register: notifications_output
+  changed_when: "'NOTIFICATIONS_SAVED' in notifications_output.stdout"
+  no_log: true
+  when: coolify_discord_webhook_url | default('') | length > 0
+
+- name: Show notification configuration result
+  ansible.builtin.debug:
+    msg: >-
+      {{ notifications_output.stdout_lines | select('match', '.*(SET|OK|UNCHANGED|SAVED|NOT_FOUND).*') | list }}
+  when: coolify_discord_webhook_url | default('') | length > 0
+
+- name: Remove notification configuration script
+  ansible.builtin.file:
+    path: "{{ coolify_data_dir }}/source/configure-notifications.php"
+    state: absent
+  when: coolify_discord_webhook_url | default('') | length > 0
+
 - name: Verify API allowed_ips was applied
   ansible.builtin.shell:
     cmd: >-

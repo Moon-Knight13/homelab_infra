@@ -1,0 +1,31 @@
+use App\Models\Team;
+
+$team = Team::find(0);
+if (!$team) {
+    echo "TEAM_NOT_FOUND\n";
+    return;
+}
+
+$changed = false;
+
+{% if coolify_discord_webhook_url is defined and coolify_discord_webhook_url | length > 0 %}
+// --- Discord notification channel ---
+$webhook = '{{ coolify_discord_webhook_url }}';
+if ($team->discord_webhook_url !== $webhook) {
+    $team->discord_webhook_url = $webhook;
+    $team->discord_enabled = true;
+    $team->discord_notifications_deployments = true;
+    $team->discord_notifications_status_changes = true;
+    $changed = true;
+    echo "DISCORD_SET\n";
+} else {
+    echo "DISCORD_OK\n";
+}
+{% endif %}
+
+if ($changed) {
+    $team->save();
+    echo "NOTIFICATIONS_SAVED\n";
+} else {
+    echo "NOTIFICATIONS_UNCHANGED\n";
+}

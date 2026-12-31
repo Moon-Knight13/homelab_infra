@@ -26,6 +26,9 @@ coolify_backup_script: "/usr/local/sbin/coolify-backup.sh"
 # --- Instance configuration ---
 coolify_allowed_ips: ""  # Set in inventory (group_vars/server.yml)
 
+# --- Notification channels ---
+coolify_discord_webhook_url: ""  # Set via SOPS in private overlay
+
 # --- TLS (mkcert) ---
 coolify_tls_enabled: false
 coolify_tls_domain: "home.lab"
@@ -42,3 +45,4 @@ coolify_backup_dir: "/data/coolify-backups"
 coolify_backup_hour: "2"
 coolify_backup_minute: "30"
 coolify_backup_retention_days: 7
+coolify_backup_tf_state_dir: ""

@@ -13,6 +13,7 @@ BACKUP_DIR="${COOLIFY_BACKUP_DIR:-/data/coolify-backups}"
 DATA_DIR="${COOLIFY_DATA_DIR:-/data/coolify}"
 RETENTION_DAYS="${COOLIFY_BACKUP_RETENTION_DAYS:-7}"
 DB_CONTAINER="${COOLIFY_DB_CONTAINER:-coolify-db}"
+TF_STATE_DIR="${COOLIFY_TF_STATE_DIR:-}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 ARCHIVE="${BACKUP_DIR}/coolify-${TIMESTAMP}.tar.gz"
 DUMP_FILE="${BACKUP_DIR}/.coolify-db-${TIMESTAMP}.sql"
@@ -47,15 +48,21 @@ fi
 docker exec "${DB_CONTAINER}" rm -rf "${CONTAINER_DUMP_DIR}"
 CONTAINER_DUMP_DIR=""
 
-# --- 2. Archive data directory + database dump ---
+# --- 2. Archive data directory + database dump + optional TF state ---
 # --exclude before the path operand, so it takes effect.
 # Strip leading slash for tar relative path: /data/coolify -> data/coolify
 DATA_DIR_REL="${DATA_DIR#/}"
+TF_STATE_ARGS=()
+if [ -n "${TF_STATE_DIR}" ] && [ -d "${TF_STATE_DIR}" ]; then
+    TF_STATE_DIR_REL="${TF_STATE_DIR#/}"
+    TF_STATE_ARGS=(-C / "${TF_STATE_DIR_REL}")
+fi
 tar_exit=0
 tar czf "${ARCHIVE}" \
     --exclude="${DATA_DIR_REL}/backups" \
     -C / "${DATA_DIR_REL}" \
     -C "${BACKUP_DIR}" ".coolify-db-${TIMESTAMP}.sql" \
+    "${TF_STATE_ARGS[@]}" \
     || tar_exit=$?
 
 if [ "${tar_exit}" -ge 2 ]; then

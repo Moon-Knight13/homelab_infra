@@ -23,6 +23,14 @@
   changed_when: false
   failed_when: false
 
+- name: Remove exited vault-init container so permissions are re-applied
+  ansible.builtin.command:
+    cmd: docker rm -f vault-init
+    chdir: /opt/vault
+  changed_when: false
+  failed_when: false
+  when: _vault_compose.changed or _vault_container_check.rc != 0 or _vault_container_check.stdout != 'true'
+
 - name: Start Vault via Docker Compose
   ansible.builtin.command:
     cmd: docker compose up -d

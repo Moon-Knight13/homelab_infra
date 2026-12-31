@@ -1,8 +1,22 @@
 services:
+  vault-init:
+    image: hashicorp/vault:{{ vault_version }}
+    container_name: vault-init
+    user: root
+    entrypoint: ["sh", "-c", "chown -R 100:1000 /vault/data /vault/config /vault/logs"]
+    volumes:
+      - vault-data:/vault/data
+      - vault-config:/vault/config
+      - vault-logs:/vault/logs
+    restart: "no"
+
   vault:
     image: hashicorp/vault:{{ vault_version }}
     container_name: vault
     restart: unless-stopped
+    depends_on:
+      vault-init:
+        condition: service_completed_successfully
     cap_add:
       - IPC_LOCK
     ports:
@@ -22,14 +36,18 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+{% if coolify_tls_enabled | default(false) %}
     networks:
       - coolify
+{% endif %}
 
 volumes:
   vault-data:
   vault-config:
   vault-logs:
+{% if coolify_tls_enabled | default(false) %}
 
 networks:
   coolify:
     external: true
+{% endif %}

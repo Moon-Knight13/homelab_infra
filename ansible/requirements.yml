@@ -8,3 +8,5 @@ collections:
     version: ">=1.6.0"
   - name: community.crypto
     version: ">=2.18.0"
+  - name: community.hashi_vault
+    version: ">=6.2.0"

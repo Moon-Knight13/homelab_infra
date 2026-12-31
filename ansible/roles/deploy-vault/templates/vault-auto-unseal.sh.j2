@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Ansible-managed — auto-unseal Vault after container start
+set -euo pipefail
+
+VAULT_ADDR="{{ vault_internal_addr }}"
+UNSEAL_KEYS_FILE="{{ vault_unseal_keys_file }}"
+MAX_WAIT=60
+WAIT=0
+
+if [ ! -f "$UNSEAL_KEYS_FILE" ]; then
+  echo "Unseal keys file not found: $UNSEAL_KEYS_FILE" >&2
+  exit 1
+fi
+
+while ! curl -sf "$VAULT_ADDR/v1/sys/health" -o /dev/null 2>/dev/null; do
+  sleep 2
+  WAIT=$((WAIT + 2))
+  if [ "$WAIT" -ge "$MAX_WAIT" ]; then
+    echo "Vault not reachable after ${MAX_WAIT}s" >&2
+    exit 1
+  fi
+done
+
+SEALED="$(curl -sf "$VAULT_ADDR/v1/sys/seal-status" | python3 -c 'import sys,json; print(json.load(sys.stdin)["sealed"])')"
+
+if [ "$SEALED" = "False" ]; then
+  echo "Vault already unsealed"
+  exit 0
+fi
+
+while IFS= read -r key; do
+  [ -z "$key" ] && continue
+  curl -sf -X PUT "$VAULT_ADDR/v1/sys/unseal" \
+    -H "Content-Type: application/json" \
+    -d "{\"key\": \"$key\"}" > /dev/null
+done < "$UNSEAL_KEYS_FILE"
+
+echo "Vault unsealed"

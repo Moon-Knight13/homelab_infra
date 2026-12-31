@@ -1,0 +1,28 @@
+services:
+  vault:
+    image: hashicorp/vault:${VAULT_VERSION:-1.18}
+    container_name: vault
+    restart: unless-stopped
+    cap_add:
+      - IPC_LOCK
+    ports:
+      - "${VAULT_PORT:-8200}:8200"
+    volumes:
+      - vault-data:/vault/data
+      - vault-config:/vault/config
+      - vault-logs:/vault/logs
+    environment:
+      VAULT_ADDR: "http://127.0.0.1:8200"
+      VAULT_API_ADDR: "http://0.0.0.0:8200"
+    command: server
+    healthcheck:
+      test: ["CMD", "vault", "status", "-format=json"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  vault-data:
+  vault-config:
+  vault-logs:

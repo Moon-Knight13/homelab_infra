@@ -1,0 +1,35 @@
+services:
+  vault:
+    image: hashicorp/vault:{{ vault_version }}
+    container_name: vault
+    restart: unless-stopped
+    cap_add:
+      - IPC_LOCK
+    ports:
+      - "{{ vault_port }}:8200"
+    volumes:
+      - vault-data:/vault/data
+      - vault-config:/vault/config
+      - vault-logs:/vault/logs
+    environment:
+      VAULT_ADDR: "http://127.0.0.1:8200"
+      VAULT_API_ADDR: "http://0.0.0.0:8200"
+      VAULT_LOCAL_CONFIG: '{"backend": {"file": {"path": "/vault/data"}}, "listener": {"tcp": {"address": "0.0.0.0:8200", "tls_disable": 1}}, "ui": {{ vault_ui_enabled | lower }}, "disable_mlock": false, "api_addr": "http://0.0.0.0:8200", "log_level": "info", "telemetry": {"disable_hostname": true, "prometheus_retention_time": "12h"}}'
+    command: server
+    healthcheck:
+      test: ["CMD", "vault", "status", "-format=json"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - coolify
+
+volumes:
+  vault-data:
+  vault-config:
+  vault-logs:
+
+networks:
+  coolify:
+    external: true

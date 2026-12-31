@@ -1,0 +1,24 @@
+---
+- name: Deploy Vault via Coolify
+  ansible.builtin.import_tasks: deploy.yml
+  tags: [vault, deploy]
+
+- name: Configure Vault (init, unseal, engines, policies)
+  ansible.builtin.import_tasks: configure.yml
+  tags: [vault, configure]
+
+- name: Configure AppRole auth for Ansible
+  ansible.builtin.import_tasks: approle.yml
+  tags: [vault, approle]
+
+- name: Configure Vault backup schedule
+  ansible.builtin.include_tasks:
+    file: backup.yml
+    apply:
+      tags: [vault, backup]
+  tags: [vault, backup]
+  when: vault_backup_enabled
+
+- name: Verify Vault deployment
+  ansible.builtin.import_tasks: verify.yml
+  tags: [vault, verify]

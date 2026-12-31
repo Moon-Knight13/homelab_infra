@@ -1,0 +1,27 @@
+---
+- name: Check Vault health
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/health"
+    method: GET
+    status_code: [200, 429]
+  register: _vault_health_check
+
+- name: Verify Vault is initialized
+  ansible.builtin.assert:
+    that:
+      - _vault_health_check.json.initialized
+    fail_msg: "Vault is not initialized"
+
+- name: Verify Vault is unsealed
+  ansible.builtin.assert:
+    that:
+      - not _vault_health_check.json.sealed
+    fail_msg: "Vault is sealed — run auto-unseal or unseal manually"
+
+- name: Show Vault deployment summary
+  ansible.builtin.debug:
+    msg:
+      - "Vault {{ _vault_health_check.json.version | default('unknown') }} deployed"
+      - "Status: initialized={{ _vault_health_check.json.initialized }}, sealed={{ _vault_health_check.json.sealed }}"
+      - "URL: {{ vault_addr }}"
+      - "Backup: {{ vault_backup_enabled | ternary('enabled (' ~ vault_backup_hour ~ ':' ~ vault_backup_minute ~ ' daily)', 'disabled') }}"

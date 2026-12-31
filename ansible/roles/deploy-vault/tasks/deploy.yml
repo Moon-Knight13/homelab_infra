@@ -1,0 +1,50 @@
+---
+- name: Ensure Vault compose directory exists
+  ansible.builtin.file:
+    path: /opt/vault
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Deploy Vault docker-compose file
+  ansible.builtin.template:
+    src: vault-compose.yml.j2
+    dest: /opt/vault/docker-compose.yml
+    owner: root
+    group: root
+    mode: "0640"
+  register: _vault_compose
+
+- name: Check if Vault container is running
+  ansible.builtin.command:
+    cmd: docker inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' vault
+  register: _vault_container_check
+  changed_when: false
+  failed_when: false
+
+- name: Start Vault via Docker Compose
+  ansible.builtin.command:
+    cmd: docker compose up -d
+    chdir: /opt/vault
+  changed_when: true
+  when: _vault_compose.changed or _vault_container_check.rc != 0 or _vault_container_check.stdout != 'true'
+
+- name: Deploy Traefik route for Vault
+  ansible.builtin.template:
+    src: vault-router.yml.j2
+    dest: "{{ vault_traefik_config_dir }}/vault-router.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  when: coolify_tls_enabled | default(false)
+
+- name: Wait for Vault to be reachable
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/health"
+    method: GET
+    status_code: [200, 429, 472, 501, 503]
+  register: _vault_health
+  until: _vault_health.status is defined
+  retries: 30
+  delay: 5

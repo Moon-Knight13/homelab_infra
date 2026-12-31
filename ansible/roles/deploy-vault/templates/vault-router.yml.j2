@@ -1,0 +1,27 @@
+http:
+  routers:
+    vault-https:
+      entryPoints:
+        - https
+      rule: "Host(`vault.{{ coolify_tls_domain }}`)"
+      service: vault
+      tls: {}
+
+    vault-http:
+      entryPoints:
+        - http
+      rule: "Host(`vault.{{ coolify_tls_domain }}`)"
+      middlewares:
+        - vault-redirect-https
+      service: vault
+
+  middlewares:
+    vault-redirect-https:
+      redirectScheme:
+        scheme: https
+
+  services:
+    vault:
+      loadBalancer:
+        servers:
+          - url: "http://vault:8200"

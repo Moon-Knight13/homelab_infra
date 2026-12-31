@@ -2,84 +2,23 @@
 # Site playbook — converges hosts to their declared roles.
 # Roles are generic engines (AD-1); host-specific config comes from inventory.
 #
+# Each service has a standalone playbook that can run independently.
+# This orchestrator imports them all in dependency order for a full converge.
+#
 # Usage:
 #   ansible-playbook -i <inventory> ansible/playbooks/site.yml
 #   ansible-playbook -i <inventory> ansible/playbooks/site.yml --limit legion
 #   ansible-playbook -i <inventory> ansible/playbooks/site.yml --check --diff
+#
+# Per-service (no cross-service tag leakage):
+#   ansible-playbook -i <inventory> ansible/playbooks/vault.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/coolify.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/monitoring.yml
 
-- name: Base hardening — all hosts
-  hosts: all
-  become: true
-  pre_tasks:
-    - name: Load group SOPS secrets (server)
-      community.sops.load_vars:
-        file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
-      no_log: true
-      tags: [always]
-      when: inventory_hostname in groups.get('server', [])
-
-    - name: Load per-host SOPS secrets
-      community.sops.load_vars:
-        file: "{{ playbook_dir }}/../../ansible/inventory/host_vars/{{ inventory_hostname }}/{{ inventory_hostname }}.sops.yml"
-      no_log: true
-      tags: [always]
-      ignore_errors: true
-  roles:
-    - debian-base
-
-- name: Docker hosts — server, ai_compute, game_server
-  hosts: server:ai_compute:game_server
-  become: true
-  roles:
-    - docker-host
-    - role: nftables-docker
-      tags: [nftables-docker]
-
-- name: Coolify PaaS — server only
-  hosts: server
-  become: true
-  pre_tasks:
-    - name: Load SOPS-encrypted secrets
-      community.sops.load_vars:
-        file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
-      no_log: true
-      tags: [always]
-      when: coolify_enabled | default(false)
-  roles:
-    - role: deploy-coolify
-      when: coolify_enabled | default(false)
-
-- name: Vault secret management — server only
-  hosts: server
-  become: true
-  pre_tasks:
-    - name: Load SOPS-encrypted secrets for Vault
-      community.sops.load_vars:
-        file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
-      no_log: true
-      tags: [always]
-      when: vault_enabled | default(false)
-  roles:
-    - role: deploy-vault
-      when: vault_enabled | default(false)
-  tags: [vault]
-
-- name: Network validation
-  hosts: server
-  become: true
-  roles:
-    - unifi-network
-
-- name: NAS file server — nas group
-  hosts: nas
-  become: true
-  roles:
-    - nas-samba
-  tags: [nas]
-
-- name: Monitoring
-  hosts: all
-  become: true
-  roles:
-    - gatus
-    - node-exporter
+- import_playbook: base.yml
+- import_playbook: docker.yml
+- import_playbook: coolify.yml
+- import_playbook: vault.yml
+- import_playbook: unifi-network.yml
+- import_playbook: nas-samba.yml
+- import_playbook: monitoring.yml

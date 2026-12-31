@@ -1,0 +1,21 @@
+---
+# Coolify PaaS — server only.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/coolify.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/coolify.yml --tags install
+#   ansible-playbook -i <inventory> ansible/playbooks/coolify.yml --tags teardown
+
+- name: Coolify PaaS — server only
+  hosts: server
+  become: true
+  pre_tasks:
+    - name: Load SOPS-encrypted secrets
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
+      no_log: true
+      tags: [always]
+      when: coolify_enabled | default(false)
+  roles:
+    - role: deploy-coolify
+      when: coolify_enabled | default(false)

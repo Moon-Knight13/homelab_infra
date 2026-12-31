@@ -1,0 +1,12 @@
+---
+# Monitoring — all hosts.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/monitoring.yml
+
+- name: Monitoring
+  hosts: all
+  become: true
+  roles:
+    - gatus
+    - node-exporter

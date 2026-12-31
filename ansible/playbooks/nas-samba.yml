@@ -1,0 +1,21 @@
+---
+# NAS file server — nas group.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/nas-samba.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/nas-samba.yml --tags samba
+#   ansible-playbook -i <inventory> ansible/playbooks/nas-samba.yml --tags drives
+#
+# For full NAS converge (base + monitoring + samba), use peanut.yml.
+
+- name: NAS file server — nas group
+  hosts: nas
+  become: true
+  pre_tasks:
+    - name: Load per-host SOPS secrets
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../../ansible/inventory/host_vars/{{ inventory_hostname }}/{{ inventory_hostname }}.sops.yml"
+      no_log: true
+      tags: [always]
+  roles:
+    - nas-samba

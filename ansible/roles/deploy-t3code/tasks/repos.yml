@@ -1,0 +1,20 @@
+---
+- name: Create repositories directory
+  ansible.builtin.file:
+    path: "{{ t3code_repos_dir }}"
+    state: directory
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    mode: "0755"
+
+- name: Clone project repositories
+  ansible.builtin.git:
+    repo: "{{ item.repo }}"
+    dest: "{{ t3code_repos_dir }}/{{ item.name }}"
+    version: "{{ item.version | default('HEAD') }}"
+    accept_hostkey: true
+  become: true
+  become_user: "{{ t3code_user }}"
+  loop: "{{ t3code_repos }}"
+  loop_control:
+    label: "{{ item.name }}"

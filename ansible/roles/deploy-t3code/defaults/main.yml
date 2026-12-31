@@ -1,0 +1,52 @@
+---
+# T3 Code server deployment — defaults
+# All network-specific values are set in inventory, not here.
+
+# --- Service user ---
+t3code_user: t3code
+t3code_group: t3code
+t3code_home: "/home/{{ t3code_user }}"
+t3code_shell: /bin/bash
+
+# --- T3 Code service ---
+t3code_port: 3773
+t3code_listen_address: "0.0.0.0"
+t3code_service_name: t3code
+t3code_service_protect: true
+
+# --- Install ---
+t3code_install_url: "https://t3.codes/install.sh"
+
+# --- Repositories to clone ---
+t3code_github_user: ""
+t3code_repos_dir: "{{ t3code_home }}/Documents"
+t3code_repos: []
+#   - name: my_claude_dev
+#     repo: "github.com:{{ t3code_github_user }}/my_claude_dev.git"
+#   - name: homelab_infra
+#     repo: "github.com:{{ t3code_github_user }}/homelab_infra.git"
+
+# --- Age key (SOPS decryption) ---
+t3code_age_key_deploy: false
+# t3code_age_private_key: set in SOPS-encrypted host_vars
+t3code_age_key_dir: "{{ t3code_home }}/.config/sops/age"
+
+# --- GitHub SSH key ---
+t3code_github_ssh_key_deploy: false
+# t3code_github_ssh_private_key: set in SOPS-encrypted host_vars
+
+# --- Obsidian headless sync ---
+t3code_obsidian_enabled: false
+t3code_obsidian_vault_path: "{{ t3code_home }}/Documents/my_notes"
+
+# --- MCP servers ---
+t3code_mcp_config_deploy: false
+t3code_mcp_dev_repo: "{{ t3code_repos_dir }}/my_claude_dev"
+t3code_mcp_venv_path: "{{ t3code_mcp_dev_repo }}/mcp-servers/.venv"
+t3code_mcp_wrapper: "{{ t3code_mcp_dev_repo }}/scripts/mcp-wrapper.sh"
+
+# --- Node.js ---
+t3code_nodejs_major: "22"
+
+# --- UFW ---
+t3code_ufw_allow_port: true

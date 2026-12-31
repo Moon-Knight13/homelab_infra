@@ -1,0 +1,110 @@
+---
+# Node.js — required for npx MCP servers
+- name: Check if Node.js is installed
+  ansible.builtin.command:
+    cmd: node --version
+  register: node_version_check
+  changed_when: false
+  failed_when: false
+
+- name: Install Node.js repository
+  when: node_version_check.rc != 0
+  block:
+    - name: Download NodeSource setup script
+      ansible.builtin.get_url:
+        url: "https://deb.nodesource.com/setup_{{ t3code_nodejs_major }}.x"
+        dest: /tmp/nodesource_setup.sh
+        mode: "0755"
+
+    - name: Run NodeSource setup
+      ansible.builtin.command:
+        cmd: /tmp/nodesource_setup.sh
+      changed_when: true
+
+    - name: Install Node.js
+      ansible.builtin.apt:
+        name: nodejs
+        state: present
+        update_cache: true
+
+    - name: Clean up setup script
+      ansible.builtin.file:
+        path: /tmp/nodesource_setup.sh
+        state: absent
+
+- name: Install Python venv support
+  ansible.builtin.apt:
+    name:
+      - python3-venv
+      - python3-pip
+    state: present
+
+- name: Install xvfb for headless Obsidian
+  ansible.builtin.apt:
+    name: xvfb
+    state: present
+  when: t3code_obsidian_enabled
+
+# T3 Code CLI — installed as t3code user
+- name: Check if T3 Code CLI is installed
+  ansible.builtin.stat:
+    path: "{{ t3code_home }}/.local/bin/t3"
+  register: t3_binary
+
+- name: Install T3 Code CLI
+  when: not t3_binary.stat.exists
+  block:
+    - name: Download T3 Code installer
+      ansible.builtin.get_url:
+        url: "{{ t3code_install_url }}"
+        dest: /tmp/t3-install.sh
+        mode: "0755"
+
+    - name: Run T3 Code installer
+      ansible.builtin.command:
+        cmd: bash /tmp/t3-install.sh
+      become: true
+      become_user: "{{ t3code_user }}"
+      environment:
+        HOME: "{{ t3code_home }}"
+        PATH: "{{ t3code_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
+      changed_when: true
+
+    - name: Clean up installer
+      ansible.builtin.file:
+        path: /tmp/t3-install.sh
+        state: absent
+
+- name: Ensure T3 data directory exists
+  ansible.builtin.file:
+    path: "{{ t3code_home }}/.t3"
+    state: directory
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    mode: "0700"
+
+- name: Deploy T3 Code service environment
+  ansible.builtin.template:
+    src: service.env.j2
+    dest: "{{ t3code_home }}/.t3/service.env"
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    mode: "0600"
+  notify: restart t3code service
+
+- name: Allow T3 Code port through UFW
+  community.general.ufw:
+    rule: allow
+    port: "{{ t3code_port }}"
+    proto: tcp
+    comment: "T3 Code server"
+  when: t3code_ufw_allow_port
+
+- name: Display operator action required
+  ansible.builtin.debug:
+    msg: >-
+      T3 Code CLI installed. Operator must run interactively as {{ t3code_user }}:
+      t3 up --connect --lan --headless
+      Then: t3 service protect
+      These require interactive authentication and cannot be automated.
+  when: not t3_binary.stat.exists

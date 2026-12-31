@@ -1,0 +1,15 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Obsidian Sync (headless)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/xvfb-run {{ t3code_home }}/Obsidian.AppImage --no-sandbox
+Restart=on-failure
+RestartSec=30
+Environment=DISPLAY=:99
+
+[Install]
+WantedBy=default.target

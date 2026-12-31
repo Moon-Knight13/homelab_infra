@@ -1,0 +1,70 @@
+---
+- name: Create t3code system group
+  ansible.builtin.group:
+    name: "{{ t3code_group }}"
+    state: present
+
+- name: Create t3code service user
+  ansible.builtin.user:
+    name: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    home: "{{ t3code_home }}"
+    shell: "{{ t3code_shell }}"
+    create_home: true
+    system: false
+  register: t3code_user_created
+
+- name: Refresh t3code user UID after creation
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ t3code_user }}"
+
+- name: Enable lingering for t3code user
+  ansible.builtin.command:
+    cmd: "loginctl enable-linger {{ t3code_user }}"
+    creates: "/var/lib/systemd/linger/{{ t3code_user }}"
+
+- name: Create XDG directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    mode: "0755"
+  loop:
+    - "{{ t3code_home }}/.config"
+    - "{{ t3code_home }}/.local"
+    - "{{ t3code_home }}/.local/bin"
+
+- name: Deploy GitHub SSH key
+  when: t3code_github_ssh_key_deploy
+  block:
+    - name: Create .ssh directory
+      ansible.builtin.file:
+        path: "{{ t3code_home }}/.ssh"
+        state: directory
+        owner: "{{ t3code_user }}"
+        group: "{{ t3code_group }}"
+        mode: "0700"
+
+    - name: Deploy GitHub SSH private key
+      ansible.builtin.copy:
+        content: "{{ t3code_github_ssh_private_key }}"
+        dest: "{{ t3code_home }}/.ssh/id_ed25519"
+        owner: "{{ t3code_user }}"
+        group: "{{ t3code_group }}"
+        mode: "0600"
+      no_log: true
+
+    - name: Configure SSH for GitHub
+      ansible.builtin.copy:
+        content: |
+          Host github.com
+            HostName github.com
+            User git
+            IdentityFile {{ t3code_home }}/.ssh/id_ed25519
+            StrictHostKeyChecking accept-new
+        dest: "{{ t3code_home }}/.ssh/config"
+        owner: "{{ t3code_user }}"
+        group: "{{ t3code_group }}"
+        mode: "0600"

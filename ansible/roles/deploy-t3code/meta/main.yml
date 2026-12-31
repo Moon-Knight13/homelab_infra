@@ -1,0 +1,15 @@
+---
+galaxy_info:
+  role_name: deploy_t3code
+  author: MoonKnight13
+  license: Apache-2.0
+  description: >-
+    Deploy T3 Code as a systemd user service with dedicated user,
+    repository clones, MCP server configuration, age key, and
+    optional headless Obsidian Sync
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies:
+  - role: debian-base

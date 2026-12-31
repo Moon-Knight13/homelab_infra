@@ -1,0 +1,17 @@
+---
+- name: Create SOPS age key directory
+  ansible.builtin.file:
+    path: "{{ t3code_age_key_dir }}"
+    state: directory
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    mode: "0700"
+
+- name: Deploy SOPS age key
+  ansible.builtin.copy:
+    content: "{{ t3code_age_private_key }}"
+    dest: "{{ t3code_age_key_dir }}/keys.txt"
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    mode: "0600"
+  no_log: true

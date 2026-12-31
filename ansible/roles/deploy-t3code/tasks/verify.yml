@@ -1,0 +1,75 @@
+---
+- name: Verify t3code user exists
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ t3code_user }}"
+
+- name: Verify lingering is enabled
+  ansible.builtin.stat:
+    path: "/var/lib/systemd/linger/{{ t3code_user }}"
+  register: linger_check
+
+- name: Assert lingering is enabled
+  ansible.builtin.assert:
+    that: linger_check.stat.exists
+    fail_msg: "Lingering not enabled for {{ t3code_user }}"
+
+- name: Verify T3 Code CLI is installed
+  ansible.builtin.stat:
+    path: "{{ t3code_home }}/.local/bin/t3"
+  register: t3_cli_check
+
+- name: Assert T3 Code CLI exists
+  ansible.builtin.assert:
+    that: t3_cli_check.stat.exists
+    fail_msg: "T3 Code CLI not found at {{ t3code_home }}/.local/bin/t3"
+
+- name: Verify Node.js is available
+  ansible.builtin.command:
+    cmd: node --version
+  register: node_verify
+  changed_when: false
+
+- name: Verify repositories are cloned
+  ansible.builtin.stat:
+    path: "{{ t3code_repos_dir }}/{{ item.name }}/.git"
+  register: repo_checks
+  loop: "{{ t3code_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: t3code_repos | length > 0
+
+- name: Assert all repositories exist
+  ansible.builtin.assert:
+    that: item.stat.exists
+    fail_msg: "Repository {{ item.item.name }} not cloned"
+  loop: "{{ repo_checks.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.name | default('skip') }}"
+  when:
+    - repo_checks.results is defined
+    - item.stat is defined
+
+- name: Verify age key is deployed
+  ansible.builtin.stat:
+    path: "{{ t3code_age_key_dir }}/keys.txt"
+  register: age_key_check
+  when: t3code_age_key_deploy
+
+- name: Assert age key exists
+  ansible.builtin.assert:
+    that: age_key_check.stat.exists
+    fail_msg: "Age key not deployed to {{ t3code_age_key_dir }}/keys.txt"
+  when: t3code_age_key_deploy
+
+- name: Show T3 Code deployment summary
+  ansible.builtin.debug:
+    msg:
+      - "T3 Code deployment verified on {{ inventory_hostname }}"
+      - "User: {{ t3code_user }} (linger: enabled)"
+      - "CLI: {{ t3code_home }}/.local/bin/t3"
+      - "Node.js: {{ node_verify.stdout }}"
+      - "Repos: {{ t3code_repos | map(attribute='name') | join(', ') }}"
+      - "Age key: {{ t3code_age_key_deploy | ternary('deployed', 'skipped') }}"
+      - "Obsidian: {{ t3code_obsidian_enabled | ternary('enabled', 'disabled') }}"
+      - "OPERATOR ACTION: Run 't3 up --connect --lan --headless' as {{ t3code_user }}"

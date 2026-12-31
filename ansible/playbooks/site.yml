@@ -64,6 +64,21 @@
       when: vault_enabled | default(false)
   tags: [vault]
 
+- name: T3 Code server — dedicated agent host
+  hosts: server
+  become: true
+  pre_tasks:
+    - name: Load SOPS-encrypted secrets for T3 Code
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../../ansible/inventory/host_vars/{{ inventory_hostname }}/{{ inventory_hostname }}.sops.yml"
+      no_log: true
+      tags: [always]
+      when: t3code_enabled | default(false)
+  roles:
+    - role: deploy-t3code
+      when: t3code_enabled | default(false)
+  tags: [t3code]
+
 - name: Network validation
   hosts: server
   become: true

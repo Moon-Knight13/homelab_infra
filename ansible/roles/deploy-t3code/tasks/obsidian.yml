@@ -1,0 +1,46 @@
+---
+- name: Create Obsidian vault directory
+  ansible.builtin.file:
+    path: "{{ t3code_obsidian_vault_path }}"
+    state: directory
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    mode: "0755"
+
+- name: Check if Obsidian AppImage is present
+  ansible.builtin.find:
+    paths: "{{ t3code_home }}"
+    patterns: "Obsidian-*.AppImage"
+  register: obsidian_appimage
+
+- name: Display Obsidian install notice
+  ansible.builtin.debug:
+    msg: >-
+      Obsidian AppImage not found in {{ t3code_home }}.
+      Operator must download Obsidian AppImage and authenticate Sync interactively:
+      1. Download Obsidian AppImage to {{ t3code_home }}/
+      2. chmod +x Obsidian-*.AppImage
+      3. xvfb-run ./Obsidian-*.AppImage --no-sandbox
+      4. Authenticate Obsidian Sync and select vault
+      5. Kill Obsidian after sync completes
+      The obsidian-sync systemd user service will then keep sync alive.
+  when: obsidian_appimage.files | length == 0
+
+- name: Create systemd user directory
+  ansible.builtin.file:
+    path: "{{ t3code_home }}/.config/systemd/user"
+    state: directory
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    mode: "0755"
+
+- name: Deploy obsidian-sync systemd user service
+  ansible.builtin.template:
+    src: obsidian-sync.service.j2
+    dest: "{{ t3code_home }}/.config/systemd/user/obsidian-sync.service"
+    owner: "{{ t3code_user }}"
+    group: "{{ t3code_group }}"
+    mode: "0644"
+  notify:
+    - reload systemd user daemons
+    - restart obsidian-sync

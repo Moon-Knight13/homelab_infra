@@ -1,0 +1,40 @@
+---
+- name: Ensure MCP dev repo is cloned
+  ansible.builtin.stat:
+    path: "{{ t3code_mcp_dev_repo }}"
+  register: mcp_dev_repo_stat
+
+- name: Fail if MCP dev repo missing
+  ansible.builtin.fail:
+    msg: >-
+      MCP dev repo not found at {{ t3code_mcp_dev_repo }}.
+      Ensure it is listed in t3code_repos and repos task has run.
+  when: not mcp_dev_repo_stat.stat.exists
+
+- name: Install MCP npm packages
+  ansible.builtin.command:
+    cmd: npm ci --ignore-scripts
+    chdir: "{{ t3code_mcp_dev_repo }}"
+  become: true
+  become_user: "{{ t3code_user }}"
+  environment:
+    HOME: "{{ t3code_home }}"
+  register: npm_install
+  changed_when: "'added' in npm_install.stdout"
+
+- name: Create Python venv for custom MCP servers
+  ansible.builtin.command:
+    cmd: "python3 -m venv {{ t3code_mcp_venv_path }}"
+    creates: "{{ t3code_mcp_venv_path }}/bin/python3"
+  become: true
+  become_user: "{{ t3code_user }}"
+
+- name: Install MCP Python requirements
+  ansible.builtin.pip:
+    requirements: "{{ t3code_mcp_dev_repo }}/mcp-servers/requirements.txt"
+    virtualenv: "{{ t3code_mcp_venv_path }}"
+  become: true
+  become_user: "{{ t3code_user }}"
+  when: >-
+    lookup('ansible.builtin.fileglob',
+           t3code_mcp_dev_repo ~ '/mcp-servers/requirements.txt') | length > 0

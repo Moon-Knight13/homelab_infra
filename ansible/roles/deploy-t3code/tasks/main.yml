@@ -1,0 +1,51 @@
+---
+- name: Gather t3code user UID for handlers
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ t3code_user }}"
+  tags: [always]
+  failed_when: false
+
+- name: Create T3 Code service user
+  ansible.builtin.import_tasks: user.yml
+  tags: [t3code, user]
+
+- name: Deploy age key for SOPS decryption
+  ansible.builtin.include_tasks:
+    file: age-key.yml
+    apply:
+      tags: [t3code, age-key]
+  tags: [t3code, age-key]
+  when: t3code_age_key_deploy
+
+- name: Install T3 Code prerequisites and CLI
+  ansible.builtin.import_tasks: install.yml
+  tags: [t3code, install]
+
+- name: Clone project repositories
+  ansible.builtin.include_tasks:
+    file: repos.yml
+    apply:
+      tags: [t3code, repos]
+  tags: [t3code, repos]
+  when: t3code_repos | length > 0
+
+- name: Deploy MCP server configuration
+  ansible.builtin.include_tasks:
+    file: mcp.yml
+    apply:
+      tags: [t3code, mcp]
+  tags: [t3code, mcp]
+  when: t3code_mcp_config_deploy
+
+- name: Configure headless Obsidian Sync
+  ansible.builtin.include_tasks:
+    file: obsidian.yml
+    apply:
+      tags: [t3code, obsidian]
+  tags: [t3code, obsidian]
+  when: t3code_obsidian_enabled
+
+- name: Verify T3 Code deployment
+  ansible.builtin.import_tasks: verify.yml
+  tags: [t3code, verify]

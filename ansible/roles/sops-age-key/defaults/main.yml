@@ -1,0 +1,25 @@
+---
+# Deploy the operator's SOPS age key to a target host so it can run
+# ansible-playbook locally and decrypt SOPS-encrypted inventory.
+#
+# Enable per-host or per-group by setting sops_age_key_enabled: true.
+
+sops_age_key_enabled: false
+
+# Source: controller file path (used when sops_age_key_content is empty).
+sops_age_key_file: "~/.config/sops/age/keys.txt"
+
+# Source: variable content (takes precedence over file when non-empty).
+# Populate from SOPS-encrypted vault, extra-vars, or any secure source.
+sops_age_key_content: ""
+
+# Target host settings
+sops_age_key_owner: deploy
+sops_age_key_group: deploy
+sops_age_key_dest: "/home/{{ sops_age_key_owner }}/.config/sops/age/keys.txt"
+
+# Install age package on target (needed for key verification)
+sops_age_key_install_age: true
+
+# Verify the deployed key with a round-trip encrypt/decrypt test
+sops_age_key_verify: true

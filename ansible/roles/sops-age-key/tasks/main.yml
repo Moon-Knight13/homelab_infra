@@ -1,0 +1,69 @@
+---
+# Deploy the SOPS age key to a target host.
+# All tasks that touch key material use no_log: true.
+
+- name: Install age package
+  ansible.builtin.apt:
+    name: age
+    state: present
+  when: sops_age_key_install_age
+
+- name: Create SOPS age key directory
+  ansible.builtin.file:
+    path: "{{ sops_age_key_dest | dirname }}"
+    state: directory
+    mode: "0700"
+  become: true
+  become_user: "{{ sops_age_key_owner }}"
+
+- name: Deploy age key from controller file
+  ansible.builtin.copy:
+    src: "{{ sops_age_key_file }}"
+    dest: "{{ sops_age_key_dest }}"
+    owner: "{{ sops_age_key_owner }}"
+    group: "{{ sops_age_key_group }}"
+    mode: "0600"
+  no_log: true
+  when: sops_age_key_content | default('') | length == 0
+
+- name: Deploy age key from variable
+  ansible.builtin.copy:
+    content: "{{ sops_age_key_content }}"
+    dest: "{{ sops_age_key_dest }}"
+    owner: "{{ sops_age_key_owner }}"
+    group: "{{ sops_age_key_group }}"
+    mode: "0600"
+  no_log: true
+  when: sops_age_key_content | default('') | length > 0
+
+- name: Verify age key format
+  ansible.builtin.command:
+    cmd: grep -qc 'AGE-SECRET-KEY-' "{{ sops_age_key_dest }}"
+  changed_when: false
+  no_log: true
+  when: sops_age_key_verify
+
+- name: Verify age key round-trip decrypt
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      pubkey=$(age-keygen -y "{{ sops_age_key_dest }}")
+      echo "sops-age-key-verify" \
+        | age -r "$pubkey" \
+        | age -d -i "{{ sops_age_key_dest }}"
+    executable: /bin/bash
+  become: true
+  become_user: "{{ sops_age_key_owner }}"
+  register: sops_age_key_roundtrip
+  changed_when: false
+  no_log: true
+  failed_when: sops_age_key_roundtrip.stdout != "sops-age-key-verify"
+  when:
+    - sops_age_key_verify
+    - sops_age_key_install_age
+
+- name: Confirm age key deployed
+  ansible.builtin.debug:
+    msg: >-
+      Age key deployed to {{ sops_age_key_dest }}
+      (owner: {{ sops_age_key_owner }}, verified: {{ sops_age_key_verify }})

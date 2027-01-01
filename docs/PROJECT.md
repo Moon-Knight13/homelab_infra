@@ -75,7 +75,7 @@ Coolify's Traefik handles `*.home.lab` wildcard TLS via mkcert. Each service get
 
 ### Deployment pattern
 Terraform creates Coolify service → Ansible runs post-deploy config (init, secrets,
-health) → playbook wires into site.yml.
+health) → playbook wires into site.yml. Full pattern: `docs/COOLIFY_SERVICE_PATTERN.md`.
 
 ### Prohibited
 - Standalone Docker Compose on Legion.

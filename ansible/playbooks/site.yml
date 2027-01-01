@@ -19,6 +19,7 @@
 - import_playbook: docker.yml
 - import_playbook: coolify.yml
 - import_playbook: vault.yml
+- import_playbook: t3-code.yml
 - import_playbook: unifi-network.yml
 - import_playbook: nas-samba.yml
 - import_playbook: monitoring.yml

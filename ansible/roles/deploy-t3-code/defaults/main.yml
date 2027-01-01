@@ -1,0 +1,17 @@
+---
+# T3 Code orchestration server — post-deploy configuration.
+# Terraform creates the Coolify application (terraform/coolify/t3-code.tf).
+# This role handles Traefik routing and health verification.
+#
+# Port 3773 host-mapped for T3 peer protocol.
+# Exception per COOLIFY_SERVICE_PATTERN.md § Port exposure.
+
+t3_code_enabled: false
+t3_code_service_name: "t3-code"
+t3_code_port: 3773
+
+t3_code_health_url: "http://127.0.0.1:{{ t3_code_port }}/.well-known/t3/environment"
+t3_code_health_retries: 30
+t3_code_health_delay: 5
+
+t3_code_traefik_config_dir: "{{ coolify_data_dir | default('/data/coolify') }}/proxy/dynamic"

@@ -1,0 +1,20 @@
+---
+- name: Verify T3 Code health endpoint returns environment data
+  ansible.builtin.uri:
+    url: "{{ t3_code_health_url }}"
+    method: GET
+    status_code: [200]
+    return_content: true
+  register: _t3_code_verify
+
+- name: Assert T3 Code environment response is valid JSON
+  ansible.builtin.assert:
+    that:
+      - _t3_code_verify.json is defined
+    fail_msg: "T3 Code health endpoint did not return valid JSON"
+
+- name: Verify T3 Code is listening on peer port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ t3_code_port }}"
+    timeout: 10

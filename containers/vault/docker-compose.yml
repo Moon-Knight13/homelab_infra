@@ -1,7 +1,6 @@
 services:
   vault-init:
     image: hashicorp/vault:${VAULT_VERSION:-1.18}
-    container_name: vault-init
     user: root
     entrypoint: ["sh", "-c", "chown -R 100:1000 /vault/data /vault/config /vault/logs"]
     volumes:
@@ -12,7 +11,7 @@ services:
 
   vault:
     image: hashicorp/vault:${VAULT_VERSION:-1.18}
-    container_name: vault
+    hostname: vault
     restart: unless-stopped
     depends_on:
       vault-init:
@@ -35,8 +34,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    networks:
+      - coolify
 
 volumes:
   vault-data:
   vault-config:
   vault-logs:
+
+networks:
+  coolify:
+    external: true

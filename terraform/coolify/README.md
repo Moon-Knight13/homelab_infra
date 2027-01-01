@@ -36,21 +36,22 @@ terraform apply
 | `coolify_project.homelab_media` | `projects.tf` | Jellyfin, Sonarr, Radarr (empty) |
 | `coolify_project.homelab_infra` | `projects.tf` | Wazuh, Vault, backups (empty) |
 
+## Services
+
+Service application resources live in `services/`:
+
+| Service | File | Build pack |
+|---------|------|------------|
+| Vault | `services/vault.tf` | `dockercompose` (Git deploy) |
+
+Pattern: `docs/COOLIFY_SERVICE_PATTERN.md`.
+
 ## What's NOT managed (yet)
 
-- Individual service deployments (docker-compose definitions)
-- Environment variables per service
-- Proxy/domain configuration
 - Notification channels
 - Backup schedules
 
-These will be added incrementally as services are deployed via manifests.
-
-## Adding a service
-
-Once a service manifest exists in `manifests/`, create a corresponding
-`coolify_service` resource here. The provider supports docker-compose
-services via `coolify_service` with `type = "docker-compose"`.
+These will be added incrementally as services are deployed.
 
 ## State
 

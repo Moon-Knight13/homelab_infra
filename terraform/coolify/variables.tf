@@ -8,3 +8,21 @@ variable "coolify_token" {
   type        = string
   sensitive   = true
 }
+
+variable "git_repository" {
+  description = "Git repository URL for Coolify Git-deployed applications"
+  type        = string
+  default     = "https://github.com/Moon-Knight13/homelab_infra"
+}
+
+variable "git_branch" {
+  description = "Git branch for Coolify Git-deployed applications"
+  type        = string
+  default     = "main"
+}
+
+variable "vault_version" {
+  description = "HashiCorp Vault image tag"
+  type        = string
+  default     = "1.18"
+}

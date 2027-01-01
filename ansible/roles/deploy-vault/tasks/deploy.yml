@@ -170,8 +170,6 @@
     body:
       key: "{{ item.key }}"
       value: "{{ item.value }}"
-      is_build_time: false
-      is_preview: false
     status_code: [200, 201]
   loop: "{{ vault_coolify_env_vars }}"
   loop_control:

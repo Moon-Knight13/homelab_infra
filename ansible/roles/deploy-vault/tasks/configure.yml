@@ -20,7 +20,7 @@
 
 - name: Store unseal keys to host file
   ansible.builtin.copy:
-    content: "{{ _vault_init_result.json.keys | join('\n') }}\n"
+    content: "{{ _vault_init_result.json['keys'] | join('\n') }}\n"
     dest: "{{ vault_unseal_keys_file }}"
     owner: root
     group: root
@@ -30,7 +30,7 @@
 
 - name: Store root token for this run
   ansible.builtin.set_fact:
-    _vault_root_token: "{{ _vault_init_result.json.root_token }}"
+    _vault_root_token: "{{ _vault_init_result.json['root_token'] }}"
   when: _vault_init_result is not skipped
   no_log: true
 
@@ -56,7 +56,7 @@
     body:
       key: "{{ item }}"
     status_code: 200
-  loop: "{{ _vault_init_result.json.keys | default([]) }}"
+  loop: "{{ _vault_init_result.json['keys'] | default([]) }}"
   when:
     - _vault_seal_status.json.sealed
     - _vault_init_result is not skipped

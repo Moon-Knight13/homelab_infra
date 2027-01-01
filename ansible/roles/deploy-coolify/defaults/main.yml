@@ -24,7 +24,8 @@ coolify_health_delay: 10
 coolify_backup_script: "/usr/local/sbin/coolify-backup.sh"
 
 # --- Instance configuration ---
-coolify_allowed_ips: ""  # Set in inventory (group_vars/server.yml)
+# Empty: nftables controls access; app-level IP allowlist is redundant.
+coolify_allowed_ips: ""
 
 # --- Notification channels ---
 coolify_discord_webhook_url: ""  # Set via SOPS in private overlay

@@ -1,13 +1,4 @@
 ---
-- name: Require coolify_allowed_ips to be set
-  ansible.builtin.assert:
-    that:
-      - coolify_allowed_ips | default('') | length > 0
-    fail_msg: >-
-      coolify_allowed_ips is empty. Set it in private overlay host_vars
-      to restrict Coolify API access. An empty value may leave the API
-      unrestricted.
-
 - name: Template instance configuration script
   ansible.builtin.template:
     src: configure-instance.php.j2

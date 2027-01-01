@@ -32,6 +32,30 @@ check BOTH repos: `git log --oneline -10` and read implementation directories
 (`ansible/roles/`, `manifests/`, `schemas/`). Planning docs go stale within
 sessions — verify against live repo state, not prose summaries.
 
+### Ansible inventory overlay
+
+homelab_infra (public) holds roles, playbooks, and `group_vars`.
+homelab_planning (private) holds `hosts.yml` with real IPs and `host_vars/` with
+per-host feature flags.
+
+All `ansible-playbook` calls need BOTH inventory paths so Ansible merges them:
+
+```bash
+ansible-playbook \
+  -i ansible/inventory \
+  -i /path/to/homelab_planning/deployments/home/inventory \
+  ansible/playbooks/site.yml
+```
+
+The planning overlay's `host_vars/` directory holds per-host variables that
+shouldn't be in the public repo (e.g. `vault_enabled`, deployment-specific
+feature flags). These merge with any `host_vars` in homelab_infra's inventory.
+
+`ansible.cfg` sets `inventory = inventory.example/hosts.yml` for CI and
+standalone testing. Real deployments override with `-i` flags as shown above.
+A wrapper script or Makefile target can reduce the boilerplate — see the
+planning repo's deployment docs for the canonical invocation.
+
 ## Architectural Constraints
 
 ### Container orchestration

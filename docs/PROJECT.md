@@ -32,6 +32,36 @@ check BOTH repos: `git log --oneline -10` and read implementation directories
 (`ansible/roles/`, `manifests/`, `schemas/`). Planning docs go stale within
 sessions — verify against live repo state, not prose summaries.
 
+## Architectural Constraints
+
+### Container orchestration
+All containers on Legion MUST be Coolify-managed. No standalone `docker compose up`.
+Coolify handles lifecycle, Traefik routing, and TLS. Terraform creates Coolify service
+resources. Ansible handles post-deploy config only.
+
+### Secrets model
+Two-phase. SOPS+age is bootstrap (frozen scope, ~6 keys). HashiCorp Vault is target
+state (Coolify-managed, runtime secrets). New services get Vault secrets from day one.
+Never add new secret categories to SOPS.
+
+### NAS integration
+Persistent data and backups target Peanut NAS. Services mounting NAS use Samba paths.
+Backup scripts write to NAS.
+
+### DNS / Reverse proxy
+Coolify's Traefik handles `*.home.lab` wildcard TLS via mkcert. Each service gets
+`<service>.home.lab`. AdGuard DNS (when deployed) resolves to Legion.
+
+### Deployment pattern
+Terraform creates Coolify service → Ansible runs post-deploy config (init, secrets,
+health) → playbook wires into site.yml.
+
+### Prohibited
+- Standalone Docker Compose on Legion.
+- Manual Coolify UI clicks for service config.
+- New SOPS secret categories.
+- Deploying services without checking dependencies.
+
 ## Open issues
 
 Use `gh issue list` for current work.

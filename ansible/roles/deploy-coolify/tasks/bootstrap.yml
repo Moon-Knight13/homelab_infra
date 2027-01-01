@@ -26,15 +26,20 @@
 
 # --- Token verification / reconciliation ---
 
-- name: Verify stored API token works
-  ansible.builtin.uri:
-    url: "http://localhost:{{ coolify_port_http }}/api/v1/version"
-    method: GET
-    headers:
-      Authorization: "Bearer {{ vault_coolify_api_token }}"
-    status_code: [200]
+- name: Verify stored API token hash exists in database
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec coolify php artisan tinker --execute="
+      \$parts = explode('|', '{{ vault_coolify_api_token }}', 2);
+      \$hash = hash('sha256', \$parts[1] ?? '');
+      \$match = DB::table('personal_access_tokens')
+        ->where('token', \$hash)
+        ->where('name', '{{ coolify_api_token_name }}')
+        ->first();
+      echo \$match ? 'TOKEN_VALID' : 'TOKEN_INVALID';
+      "
   register: _token_verify
-  failed_when: false
+  changed_when: false
   no_log: true
   when: "'TOKEN_EXISTS' in bootstrap_output.stdout"
 
@@ -51,8 +56,8 @@
   no_log: true
   when:
     - "'TOKEN_EXISTS' in bootstrap_output.stdout"
-    - _token_verify.status is defined
-    - _token_verify.status != 200
+    - _token_verify.stdout is defined
+    - "'TOKEN_INVALID' in _token_verify.stdout"
 
 - name: Create fresh API token after stale deletion
   ansible.builtin.shell:
@@ -66,8 +71,8 @@
   changed_when: "'TOKEN=' in _token_recreate.stdout"
   when:
     - "'TOKEN_EXISTS' in bootstrap_output.stdout"
-    - _token_verify.status is defined
-    - _token_verify.status != 200
+    - _token_verify.stdout is defined
+    - "'TOKEN_INVALID' in _token_verify.stdout"
 
 - name: Extract recreated API token
   ansible.builtin.set_fact:
@@ -86,13 +91,13 @@
       'TOKEN=' in bootstrap_output.stdout or
       (_token_recreate is not skipped and 'TOKEN=' in (_token_recreate.stdout | default('')))
 
-- name: Note token verified against API
+- name: Note token verified against database
   ansible.builtin.debug:
     msg: "API token '{{ coolify_api_token_name }}' verified — SOPS value matches Coolify DB."
   when:
     - "'TOKEN_EXISTS' in bootstrap_output.stdout"
-    - _token_verify.status is defined
-    - _token_verify.status == 200
+    - _token_verify.stdout is defined
+    - "'TOKEN_VALID' in _token_verify.stdout"
 
 - name: Remove bootstrap script
   ansible.builtin.file:

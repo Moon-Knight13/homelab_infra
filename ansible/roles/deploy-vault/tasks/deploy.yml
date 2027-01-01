@@ -128,7 +128,7 @@
       project_uuid: "{{ _project_uuid }}"
       environment_name: "{{ vault_coolify_environment_name }}"
       name: "{{ vault_coolify_app_name }}"
-      description: "HashiCorp Vault — secrets management"
+      description: "HashiCorp Vault - secrets management"
       build_pack: "dockercompose"
       git_repository: "{{ vault_coolify_git_repository }}"
       git_branch: "{{ vault_coolify_git_branch }}"
@@ -170,8 +170,6 @@
     body:
       key: "{{ item.key }}"
       value: "{{ item.value }}"
-      is_build_time: false
-      is_preview: false
     status_code: [200, 201]
   loop: "{{ vault_coolify_env_vars }}"
   loop_control:

@@ -1,24 +1,52 @@
 ---
 # vault-migrate.yml — One-shot SOPS-to-Vault migration
 #
+# Targets server group hosts with vault_enabled. Runs FROM the Ansible
+# controller (frame) where the SOPS age key lives. Vault API calls
+# delegate to localhost (controller) and reach Vault over the network.
+# The ansible-deploy token file is written to the remote host via SSH.
+#
 # Usage:
-#   ansible-playbook ansible/playbooks/vault-migrate.yml -e vault_root_token=hvs.xxxxx
+#   ansible-playbook -i <inventory> ansible/playbooks/vault-migrate.yml \
+#     -e vault_root_token=hvs.xxxxx
 #
 # Idempotent: KV writes are upserts, policy creates are idempotent,
 # token create is safe to re-run (old periodic tokens expire naturally).
 
 - name: Migrate SOPS secrets to HashiCorp Vault
-  hosts: localhost
-  connection: local
+  hosts: server
   gather_facts: false
 
   vars:
-    vault_addr: "http://127.0.0.1:8200"
     vault_kv_mount: "secret"
     vault_policy_name: "ansible-deploy"
     vault_token_period: "8760h"
     vault_ansible_token_file: "/etc/vault/ansible-token"
     vault_ansible_token_owner: "deploy"
+
+  pre_tasks:
+    - name: Skip host if vault not enabled
+      ansible.builtin.meta: end_host
+      when: not (vault_enabled | default(false))
+
+    - name: Resolve Vault API address
+      ansible.builtin.set_fact:
+        _vault_api_addr: "{{ vault_addr | default('https://vault.' + (coolify_tls_domain | default('home.lab'))) }}"
+      tags: [always]
+
+    - name: Load server SOPS secrets
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../inventory/group_vars/server.sops.yml"
+        name: server_secrets
+      no_log: true
+      tags: [always]
+
+    - name: Load peanut SOPS secrets
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/../inventory/host_vars/peanut/peanut.sops.yml"
+        name: peanut_secrets
+      no_log: true
+      tags: [always]
 
   tasks:
     # ── 1. Validate inputs ──────────────────────────────────────────
@@ -30,13 +58,14 @@
         fail_msg: "vault_root_token must be provided via --extra-vars"
       no_log: true
 
-    # ── 2. Check Vault health ───────────────────────────────────────
+    # ── 2. Check Vault health (controller to Vault over network) ────
     - name: Check Vault health
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/sys/health"
+        url: "{{ _vault_api_addr }}/v1/sys/health"
         method: GET
         status_code: [200]
       register: _vault_health
+      delegate_to: localhost
 
     - name: Fail if Vault not healthy
       ansible.builtin.assert:
@@ -48,17 +77,18 @@
     # ── 3. Enable KV v2 at secret/ if not already ──────────────────
     - name: List secret engines
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/sys/mounts"
+        url: "{{ _vault_api_addr }}/v1/sys/mounts"
         method: GET
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
         status_code: [200]
       register: _vault_mounts
       no_log: true
+      delegate_to: localhost
 
     - name: Enable KV v2 secrets engine
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/sys/mounts/{{ vault_kv_mount }}"
+        url: "{{ _vault_api_addr }}/v1/sys/mounts/{{ vault_kv_mount }}"
         method: POST
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
@@ -70,24 +100,12 @@
         status_code: [200, 204]
       when: (vault_kv_mount ~ '/') not in (_vault_mounts.json.data | default(_vault_mounts.json) | default({}))
       no_log: true
+      delegate_to: localhost
 
-    # ── 4. Load secrets from SOPS ───────────────────────────────────
-    - name: Load server SOPS secrets
-      community.sops.load_vars:
-        file: "{{ playbook_dir }}/../inventory/group_vars/server.sops.yml"
-        name: server_secrets
-      no_log: true
-
-    - name: Load peanut SOPS secrets
-      community.sops.load_vars:
-        file: "{{ playbook_dir }}/../inventory/host_vars/peanut/peanut.sops.yml"
-        name: peanut_secrets
-      no_log: true
-
-    # ── 5. Write secrets to Vault KV paths ──────────────────────────
+    # ── 4. Write secrets to Vault KV paths ──────────────────────────
     - name: Write coolify/admin secrets
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
         method: POST
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
@@ -98,10 +116,11 @@
             password: "{{ server_secrets.vault_coolify_admin_pass }}"
         status_code: [200]
       no_log: true
+      delegate_to: localhost
 
     - name: Write coolify/api secrets
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/api"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/api"
         method: POST
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
@@ -112,10 +131,11 @@
             app_key: "{{ server_secrets.coolify_app_key }}"
         status_code: [200]
       no_log: true
+      delegate_to: localhost
 
     - name: Write samba/peanut/deploy secret
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/deploy"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/deploy"
         method: POST
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
@@ -125,10 +145,11 @@
             password: "{{ peanut_secrets.peanut_samba_deploy }}"
         status_code: [200]
       no_log: true
+      delegate_to: localhost
 
     - name: Write samba/peanut/chris secret
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/chris"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/chris"
         method: POST
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
@@ -138,10 +159,11 @@
             password: "{{ peanut_secrets.peanut_samba_chris }}"
         status_code: [200]
       no_log: true
+      delegate_to: localhost
 
     - name: Write samba/peanut/riku secret
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/riku"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/riku"
         method: POST
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
@@ -151,11 +173,12 @@
             password: "{{ peanut_secrets.peanut_samba_riku }}"
         status_code: [200]
       no_log: true
+      delegate_to: localhost
 
-    # ── 6. Create ansible-deploy policy ─────────────────────────────
+    # ── 5. Create ansible-deploy policy ─────────────────────────────
     - name: Write ansible-deploy policy
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/sys/policies/acl/{{ vault_policy_name }}"
+        url: "{{ _vault_api_addr }}/v1/sys/policies/acl/{{ vault_policy_name }}"
         method: PUT
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
@@ -176,11 +199,12 @@
             }
         status_code: [200, 204]
       no_log: true
+      delegate_to: localhost
 
-    # ── 7. Create periodic token ────────────────────────────────────
+    # ── 6. Create periodic token ────────────────────────────────────
     - name: Create periodic ansible-deploy token
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/auth/token/create"
+        url: "{{ _vault_api_addr }}/v1/auth/token/create"
         method: POST
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
@@ -194,8 +218,9 @@
         status_code: [200]
       register: _vault_token_result
       no_log: true
+      delegate_to: localhost
 
-    # ── 8. Write token to disk ──────────────────────────────────────
+    # ── 7. Write token to remote host ───────────────────────────────
     - name: Ensure /etc/vault directory exists
       ansible.builtin.file:
         path: /etc/vault
@@ -215,56 +240,61 @@
       become: true
       no_log: true
 
-    # ── 9. Verify round-trip ────────────────────────────────────────
+    # ── 8. Verify round-trip ────────────────────────────────────────
     - name: Read back coolify/admin from Vault
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
         method: GET
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
         status_code: [200]
       register: _verify_coolify_admin
       no_log: true
+      delegate_to: localhost
 
     - name: Read back coolify/api from Vault
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/api"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/api"
         method: GET
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
         status_code: [200]
       register: _verify_coolify_api
       no_log: true
+      delegate_to: localhost
 
     - name: Read back samba/peanut/deploy from Vault
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/deploy"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/deploy"
         method: GET
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
         status_code: [200]
       register: _verify_samba_deploy
       no_log: true
+      delegate_to: localhost
 
     - name: Read back samba/peanut/chris from Vault
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/chris"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/chris"
         method: GET
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
         status_code: [200]
       register: _verify_samba_chris
       no_log: true
+      delegate_to: localhost
 
     - name: Read back samba/peanut/riku from Vault
       ansible.builtin.uri:
-        url: "{{ vault_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/riku"
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/riku"
         method: GET
         headers:
           X-Vault-Token: "{{ vault_root_token }}"
         status_code: [200]
       register: _verify_samba_riku
       no_log: true
+      delegate_to: localhost
 
     - name: Assert round-trip integrity
       ansible.builtin.assert:

@@ -53,14 +53,26 @@
   when: _vault_root_token is defined
   no_log: true
 
-- name: Display AppRole role_id for inventory configuration
+- name: Store AppRole role_id to SOPS
+  ansible.builtin.command:
+    cmd: >-
+      sops --set '["vault_approle_role_id"] "{{ _vault_role_id.json.data.role_id }}"'
+      {{ vault_approle_sops_file }}
+  delegate_to: localhost
+  become: false
+  no_log: true
+  changed_when: true
+  when:
+    - _vault_role_id is not skipped
+    - _vault_role_id.json is defined
+
+- name: AppRole credentials stored
   ansible.builtin.debug:
     msg: >-
-      AppRole role_id: {{ _vault_role_id.json.data.role_id }}
-      Add to group_vars/server.yml as vault_approle_role_id.
+      AppRole role_id stored to {{ vault_approle_sops_file }}.
       Generate a secret_id via:
         vault write -f auth/approle/role/{{ vault_approle_role_name }}/secret-id
-      Store secret_id in group_vars/server.sops.yml as vault_approle_secret_id.
+      Store secret_id in SOPS as vault_approle_secret_id.
   when:
     - _vault_role_id is not skipped
     - _vault_role_id.json is defined

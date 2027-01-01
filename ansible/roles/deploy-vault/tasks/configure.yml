@@ -34,12 +34,22 @@
   when: _vault_init_result is not skipped
   no_log: true
 
-- name: Warn operator to save root token
+- name: Store root token to host file
+  ansible.builtin.copy:
+    content: "{{ _vault_root_token }}\n"
+    dest: "{{ vault_root_token_file }}"
+    owner: root
+    group: root
+    mode: "0400"
+  when: _vault_init_result is not skipped
+  no_log: true
+
+- name: Vault init credentials stored
   ansible.builtin.debug:
     msg: >-
-      Vault initialized. Root token has been set for this playbook run.
-      Unseal keys stored at {{ vault_unseal_keys_file }}.
-      OPERATOR: save the root token from vault init output to a secure location.
+      Vault initialized. Credentials stored to host-only files (root:0400).
+      Unseal keys: {{ vault_unseal_keys_file }}
+      Root token: {{ vault_root_token_file }}
   when: _vault_init_result is not skipped
 
 - name: Check Vault seal status

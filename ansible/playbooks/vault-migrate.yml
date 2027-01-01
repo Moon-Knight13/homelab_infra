@@ -66,6 +66,7 @@
         status_code: [200]
       register: _vault_health
       delegate_to: localhost
+      become: false
 
     - name: Fail if Vault not healthy
       ansible.builtin.assert:
@@ -85,6 +86,7 @@
       register: _vault_mounts
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Enable KV v2 secrets engine
       ansible.builtin.uri:
@@ -101,6 +103,7 @@
       when: (vault_kv_mount ~ '/') not in (_vault_mounts.json.data | default(_vault_mounts.json) | default({}))
       no_log: true
       delegate_to: localhost
+      become: false
 
     # ── 4. Write secrets to Vault KV paths ──────────────────────────
     - name: Write coolify/admin secrets
@@ -117,6 +120,7 @@
         status_code: [200]
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Write coolify/api secrets
       ansible.builtin.uri:
@@ -132,6 +136,7 @@
         status_code: [200]
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Write samba/peanut/deploy secret
       ansible.builtin.uri:
@@ -146,6 +151,7 @@
         status_code: [200]
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Write samba/peanut/chris secret
       ansible.builtin.uri:
@@ -160,6 +166,7 @@
         status_code: [200]
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Write samba/peanut/riku secret
       ansible.builtin.uri:
@@ -174,6 +181,7 @@
         status_code: [200]
       no_log: true
       delegate_to: localhost
+      become: false
 
     # ── 5. Create ansible-deploy policy ─────────────────────────────
     - name: Write ansible-deploy policy
@@ -200,6 +208,7 @@
         status_code: [200, 204]
       no_log: true
       delegate_to: localhost
+      become: false
 
     # ── 6. Create periodic token ────────────────────────────────────
     - name: Create periodic ansible-deploy token
@@ -219,6 +228,7 @@
       register: _vault_token_result
       no_log: true
       delegate_to: localhost
+      become: false
 
     # ── 7. Write token to remote host ───────────────────────────────
     - name: Ensure /etc/vault directory exists
@@ -251,6 +261,7 @@
       register: _verify_coolify_admin
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Read back coolify/api from Vault
       ansible.builtin.uri:
@@ -262,6 +273,7 @@
       register: _verify_coolify_api
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Read back samba/peanut/deploy from Vault
       ansible.builtin.uri:
@@ -273,6 +285,7 @@
       register: _verify_samba_deploy
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Read back samba/peanut/chris from Vault
       ansible.builtin.uri:
@@ -284,6 +297,7 @@
       register: _verify_samba_chris
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Read back samba/peanut/riku from Vault
       ansible.builtin.uri:
@@ -295,6 +309,7 @@
       register: _verify_samba_riku
       no_log: true
       delegate_to: localhost
+      become: false
 
     - name: Assert round-trip integrity
       ansible.builtin.assert:

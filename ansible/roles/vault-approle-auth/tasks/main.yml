@@ -1,0 +1,67 @@
+---
+# Authenticate to Vault via AppRole and set vault_token fact.
+# Expects vault_approle_role_id and vault_approle_secret_id loaded
+# from SOPS (community.sops.load_vars in playbook pre_tasks).
+
+- name: Load AppRole credentials from SOPS
+  community.sops.load_vars:
+    file: "{{ vault_approle_sops_file }}"
+    expressions: ignore
+  delegate_to: localhost
+  become: false
+  no_log: true
+  when: vault_approle_role_id is not defined or vault_approle_secret_id is not defined
+
+- name: Validate AppRole credentials are present
+  ansible.builtin.assert:
+    that:
+      - vault_approle_role_id is defined
+      - vault_approle_role_id | length > 0
+      - vault_approle_secret_id is defined
+      - vault_approle_secret_id | length > 0
+    fail_msg: >-
+      vault_approle_role_id and vault_approle_secret_id must be set.
+      Run the deploy-vault role with the approle tag to generate them.
+  no_log: true
+
+- name: Authenticate to Vault via AppRole
+  ansible.builtin.uri:
+    url: "{{ vault_approle_auth_addr }}/v1/auth/approle/login"
+    method: POST
+    body_format: json
+    body:
+      role_id: "{{ vault_approle_role_id }}"
+      secret_id: "{{ vault_approle_secret_id }}"
+    status_code: 200
+    validate_certs: true
+  register: _vault_approle_login
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: Set Vault token fact
+  ansible.builtin.set_fact:
+    vault_token: "{{ _vault_approle_login.json.auth.client_token }}"
+    vault_token_renewable: "{{ _vault_approle_login.json.auth.renewable }}"
+    vault_token_ttl: "{{ _vault_approle_login.json.auth.lease_duration }}"
+  no_log: true
+
+- name: Verify Vault token
+  ansible.builtin.uri:
+    url: "{{ vault_approle_auth_addr }}/v1/auth/token/lookup-self"
+    method: GET
+    headers:
+      X-Vault-Token: "{{ vault_token }}"
+    status_code: 200
+    validate_certs: true
+  register: _vault_token_verify
+  delegate_to: localhost
+  become: false
+  no_log: true
+
+- name: Vault AppRole authentication successful
+  ansible.builtin.debug:
+    msg: >-
+      Authenticated to Vault via AppRole.
+      Policies: {{ _vault_token_verify.json.data.policies | join(', ') }}.
+      TTL: {{ vault_token_ttl }}s.

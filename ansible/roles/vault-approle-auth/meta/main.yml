@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: vault-approle-auth
+  description: >-
+    Authenticate to HashiCorp Vault via AppRole using credentials
+    from SOPS-encrypted inventory. Sets vault_token fact for
+    subsequent secret reads.
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies: []

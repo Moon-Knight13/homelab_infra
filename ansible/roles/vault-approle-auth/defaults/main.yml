@@ -1,0 +1,4 @@
+---
+vault_approle_auth_addr: "https://vault.{{ coolify_tls_domain | default('home.lab') }}"
+
+vault_approle_sops_file: "{{ playbook_dir }}/../inventory/group_vars/server.sops.yml"

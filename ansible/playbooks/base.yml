@@ -14,7 +14,9 @@
         file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
       no_log: true
       tags: [always]
-      when: inventory_hostname in groups.get('server', [])
+      when:
+        - vault_secret_source | default('vault') == 'sops'
+        - inventory_hostname in groups.get('server', [])
 
     - name: Load per-host SOPS secrets
       community.sops.load_vars:
@@ -22,6 +24,7 @@
       no_log: true
       tags: [always]
       ignore_errors: true
+      when: vault_secret_source | default('vault') == 'sops'
   roles:
     - role: sops-age-key
       when: sops_age_key_enabled

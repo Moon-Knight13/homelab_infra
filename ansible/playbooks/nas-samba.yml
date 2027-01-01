@@ -17,5 +17,6 @@
         file: "{{ playbook_dir }}/../../ansible/inventory/host_vars/{{ inventory_hostname }}/{{ inventory_hostname }}.sops.yml"
       no_log: true
       tags: [always]
+      when: vault_secret_source | default('vault') == 'sops'
   roles:
     - nas-samba

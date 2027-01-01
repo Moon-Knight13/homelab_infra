@@ -1,4 +1,11 @@
 ---
+- name: Load Gatus secrets (dual-source)
+  ansible.builtin.include_tasks:
+    file: load-secrets.yml
+    apply:
+      tags: [always]
+  tags: [always]
+
 - name: Create Gatus data directory
   ansible.builtin.file:
     path: "{{ gatus_data_dir }}"

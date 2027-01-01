@@ -11,3 +11,4 @@ db_password: CHANGE_ME
 coolify_admin_password: CHANGE_ME
 grafana_admin_password: CHANGE_ME
 wazuh_api_password: CHANGE_ME
+nas_backup_samba_password: CHANGE_ME

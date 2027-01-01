@@ -17,13 +17,23 @@ vault_unseal_keys_file: "/root/.vault-unseal-keys"
 vault_root_token_file: "/root/.vault-root-token"
 vault_auto_unseal_script: "/usr/local/sbin/vault-auto-unseal.sh"
 
-# Backup
+# Backup — local
 vault_backup_enabled: true
 vault_backup_dir: "/data/vault-backups"
 vault_backup_script: "/usr/local/sbin/vault-backup.sh"
 vault_backup_hour: "3"
 vault_backup_minute: "0"
 vault_backup_retention_days: 7
+vault_backup_retention_count: 7
+
+# Backup — NAS (belt-and-suspenders, in addition to local)
+vault_nas_backup_enabled: true
+vault_nas_backup_mount_point: "/mnt/nas/backup"
+vault_nas_backup_dir: "/mnt/nas/backup/vault"
+vault_nas_share: "//peanut/backups"
+vault_nas_mount_options: "vers=3.0,uid=0,gid=0,file_mode=0600,dir_mode=0700,noauto,x-systemd.automount,x-systemd.idle-timeout=60"
+vault_nas_credentials_file: "/root/.nas-backup-credentials"
+vault_nas_samba_user: "deploy"
 
 # KV engine
 vault_kv_mount_point: "secret"

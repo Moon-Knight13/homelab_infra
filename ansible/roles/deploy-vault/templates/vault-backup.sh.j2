@@ -1,22 +1,82 @@
 #!/usr/bin/env bash
-# Ansible-managed — Vault data backup to local directory
+# Ansible-managed — Vault data backup to local directory + NAS
 set -euo pipefail
 
 BACKUP_DIR="{{ vault_backup_dir }}"
-RETENTION_DAYS="{{ vault_backup_retention_days }}"
+RETENTION_COUNT="{{ vault_backup_retention_count }}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
+BACKUP_FILE="vault-${TIMESTAMP}.tar.gz"
+LOG_TAG="vault-backup"
 
+log()     { logger -t "$LOG_TAG" "$1"; echo "$1"; }
+log_err() { logger -t "$LOG_TAG" -p user.err "$1"; echo "$1" >&2; }
+
+cleanup() {
+  rm -f "${BACKUP_DIR}/.${BACKUP_FILE}.tmp"
+}
+trap cleanup EXIT
+
+# ---------------------------------------------------------------------------
+# Local backup
+# ---------------------------------------------------------------------------
 mkdir -p "$BACKUP_DIR"
 
 VAULT_DATA_VOLUME="$(docker volume inspect vault-data --format '{% raw %}{{ .Mountpoint }}{% endraw %}')"
 
 if [ ! -d "$VAULT_DATA_VOLUME" ]; then
-  echo "Vault data volume not found at $VAULT_DATA_VOLUME" >&2
+  log_err "FAIL: Vault data volume not found at $VAULT_DATA_VOLUME"
   exit 1
 fi
 
-tar czf "$BACKUP_DIR/vault-${TIMESTAMP}.tar.gz" -C "$VAULT_DATA_VOLUME" .
+TEMP_FILE="${BACKUP_DIR}/.${BACKUP_FILE}.tmp"
+if ! tar czf "$TEMP_FILE" -C "$VAULT_DATA_VOLUME" .; then
+  log_err "FAIL: local backup tar error"
+  exit 1
+fi
+mv "$TEMP_FILE" "${BACKUP_DIR}/${BACKUP_FILE}"
+log "Local backup complete: ${BACKUP_FILE}"
 
-find "$BACKUP_DIR" -name "vault-*.tar.gz" -mtime "+${RETENTION_DAYS}" -delete
+# Local retention (count-based, keep newest N)
+apply_retention() {
+  local dir="$1"
+  local keep="$2"
+  local count
+  count=$(find "$dir" -maxdepth 1 -name "vault-*.tar.gz" -type f | wc -l)
+  if [ "$count" -gt "$keep" ]; then
+    find "$dir" -maxdepth 1 -name "vault-*.tar.gz" -type f -printf '%T@ %p\n' \
+      | sort -n | head -n $(( count - keep )) | awk '{print $2}' | xargs rm -f
+    log "Retention applied in ${dir}: kept last ${keep}"
+  fi
+}
 
-echo "Vault backup complete: vault-${TIMESTAMP}.tar.gz"
+apply_retention "$BACKUP_DIR" "$RETENTION_COUNT"
+
+{% if vault_nas_backup_enabled %}
+# ---------------------------------------------------------------------------
+# NAS copy (belt-and-suspenders — failure here is non-fatal)
+# ---------------------------------------------------------------------------
+NAS_DIR="{{ vault_nas_backup_dir }}"
+NAS_MOUNT="{{ vault_nas_backup_mount_point }}"
+
+if ! mountpoint -q "$NAS_MOUNT" 2>/dev/null; then
+  log_err "WARN: NAS not mounted at ${NAS_MOUNT} — skipping NAS copy (local backup preserved)"
+  exit 0
+fi
+
+if ! mkdir -p "$NAS_DIR" 2>/dev/null; then
+  log_err "WARN: cannot create NAS directory ${NAS_DIR} — skipping NAS copy"
+  exit 0
+fi
+
+NAS_TEMP="${NAS_DIR}/.${BACKUP_FILE}.tmp"
+if cp "${BACKUP_DIR}/${BACKUP_FILE}" "$NAS_TEMP" && mv "$NAS_TEMP" "${NAS_DIR}/${BACKUP_FILE}"; then
+  log "NAS copy complete: ${NAS_DIR}/${BACKUP_FILE}"
+  apply_retention "$NAS_DIR" "$RETENTION_COUNT"
+else
+  rm -f "$NAS_TEMP"
+  log_err "WARN: NAS copy failed — local backup preserved at ${BACKUP_DIR}/${BACKUP_FILE}"
+  exit 0
+fi
+{% endif %}
+
+log "Vault backup complete"

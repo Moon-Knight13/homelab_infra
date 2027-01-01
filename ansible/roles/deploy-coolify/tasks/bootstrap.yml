@@ -24,10 +24,75 @@
   when: "'TOKEN=' in bootstrap_output.stdout"
   no_log: true
 
-- name: Note token already exists
-  ansible.builtin.debug:
-    msg: "API token '{{ coolify_api_token_name }}' already exists — using SOPS-managed token."
+# --- Token verification / reconciliation ---
+
+- name: Verify stored API token works
+  ansible.builtin.uri:
+    url: "http://localhost:{{ coolify_port_http }}/api/v1/version"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ vault_coolify_api_token }}"
+    status_code: [200]
+  register: _token_verify
+  failed_when: false
+  no_log: true
   when: "'TOKEN_EXISTS' in bootstrap_output.stdout"
+
+- name: Delete stale token from database
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec coolify php artisan tinker --execute="
+      \$user = App\Models\User::find(0);
+      \$deleted = \$user->tokens()->where('name', '{{ coolify_api_token_name }}')->delete();
+      echo 'TOKEN_DELETED:' . \$deleted;
+      "
+  register: _token_delete
+  changed_when: "'TOKEN_DELETED' in _token_delete.stdout"
+  no_log: true
+  when:
+    - "'TOKEN_EXISTS' in bootstrap_output.stdout"
+    - _token_verify.status is defined
+    - _token_verify.status != 200
+
+- name: Create fresh API token after stale deletion
+  ansible.builtin.shell:
+    cmd: >-
+      docker exec coolify php artisan tinker --execute="
+      \$user = App\Models\User::find(0);
+      \$token = \$user->createToken('{{ coolify_api_token_name }}', ['*'], null, 0);
+      echo 'TOKEN=' . \$token->plainTextToken;
+      "
+  register: _token_recreate
+  changed_when: "'TOKEN=' in _token_recreate.stdout"
+  when:
+    - "'TOKEN_EXISTS' in bootstrap_output.stdout"
+    - _token_verify.status is defined
+    - _token_verify.status != 200
+
+- name: Extract recreated API token
+  ansible.builtin.set_fact:
+    coolify_api_token: "{{ _token_recreate.stdout | regex_search('TOKEN=(.+)', '\\1') | first }}"
+  when:
+    - _token_recreate is not skipped
+    - _token_recreate.stdout is defined
+    - "'TOKEN=' in _token_recreate.stdout"
+
+- name: Display new API token for operator
+  ansible.builtin.debug:
+    msg: "TOKEN={{ coolify_api_token }}"
+  when:
+    - coolify_api_token is defined
+    - >-
+      'TOKEN=' in bootstrap_output.stdout or
+      (_token_recreate is not skipped and 'TOKEN=' in (_token_recreate.stdout | default('')))
+
+- name: Note token verified against API
+  ansible.builtin.debug:
+    msg: "API token '{{ coolify_api_token_name }}' verified — SOPS value matches Coolify DB."
+  when:
+    - "'TOKEN_EXISTS' in bootstrap_output.stdout"
+    - _token_verify.status is defined
+    - _token_verify.status == 200
 
 - name: Remove bootstrap script
   ansible.builtin.file:

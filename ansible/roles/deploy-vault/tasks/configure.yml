@@ -146,16 +146,3 @@
     - _vault_mounts is not skipped
     - (vault_kv_mount_point ~ '/') not in (_vault_mounts.json.data | default(_vault_mounts.json) | default({}))
   no_log: true
-
-- name: Write Ansible deploy policy
-  ansible.builtin.uri:
-    url: "{{ vault_internal_addr }}/v1/sys/policies/acl/{{ vault_policy_name }}"
-    method: PUT
-    headers:
-      X-Vault-Token: "{{ _vault_root_token }}"
-    body_format: json
-    body:
-      policy: "{{ lookup('template', 'vault-policy-ansible.hcl.j2') }}"
-    status_code: [200, 204]
-  when: _vault_root_token is defined
-  no_log: true

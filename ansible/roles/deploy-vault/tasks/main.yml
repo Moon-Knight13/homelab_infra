@@ -7,10 +7,6 @@
   ansible.builtin.import_tasks: configure.yml
   tags: [vault, configure]
 
-- name: Configure AppRole auth for Ansible
-  ansible.builtin.import_tasks: approle.yml
-  tags: [vault, approle]
-
 - name: Configure Vault backup schedule
   ansible.builtin.include_tasks:
     file: backup.yml

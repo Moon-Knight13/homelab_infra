@@ -38,11 +38,13 @@ terraform apply
 
 ## Services
 
-Service application resources live in `services/`:
+Service application resources live flat in this directory, one `.tf` file per
+service. Terraform auto-loads all `.tf` files in a directory, so no module block
+is needed. Subdirectories are not used — Terraform does not recurse into them.
 
 | Service | File | Build pack |
 |---------|------|------------|
-| Vault | `services/vault.tf` | `dockercompose` (Git deploy) |
+| Vault | `vault.tf` | `dockercompose` (Git deploy) |
 
 Pattern: `docs/COOLIFY_SERVICE_PATTERN.md`.
 

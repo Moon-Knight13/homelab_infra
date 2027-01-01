@@ -211,7 +211,7 @@ Step-by-step checklist. Each step references the decision it implements.
 
 Add to `terraform/coolify/`:
 
-1. Create `services/<service>.tf` (or add to an existing project file)
+1. Create `<service>.tf` (one file per service, flat in `terraform/coolify/`)
 2. Define `coolify_application` resource:
    - `name`: service name (kebab-case)
    - `project_uuid`: from existing `coolify_project` output
@@ -372,7 +372,7 @@ How existing and planned services map to this pattern.
 | Post-deploy | Full role (init, unseal, KV, AppRole, backup) | Compliant | None |
 | Verify | Assertions on health, init, seal status | Compliant | None |
 
-**Migration:** Create `terraform/coolify/services/vault.tf` with
+**Migration:** Create `terraform/coolify/vault.tf` with
 `coolify_application` resource. Remove `docker compose up` from
 `deploy-vault/tasks/deploy.yml`. Keep all post-deploy tasks. Add `DO_NOT_TRACK=1`.
 

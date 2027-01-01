@@ -1,0 +1,8 @@
+---
+- name: Deploy T3 Code route and wait for healthy
+  ansible.builtin.import_tasks: deploy.yml
+  tags: [t3-code, deploy]
+
+- name: Verify T3 Code deployment
+  ansible.builtin.import_tasks: verify.yml
+  tags: [t3-code, verify]

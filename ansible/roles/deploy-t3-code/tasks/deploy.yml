@@ -1,0 +1,19 @@
+---
+- name: Deploy Traefik TLS route for T3 Code
+  ansible.builtin.template:
+    src: t3-code-router.yml.j2
+    dest: "{{ t3_code_traefik_config_dir }}/t3-code-router.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  when: coolify_tls_enabled | default(false)
+
+- name: Wait for T3 Code to be reachable
+  ansible.builtin.uri:
+    url: "{{ t3_code_health_url }}"
+    method: GET
+    status_code: [200]
+  register: _t3_code_health
+  until: _t3_code_health.status is defined
+  retries: "{{ t3_code_health_retries }}"
+  delay: "{{ t3_code_health_delay }}"

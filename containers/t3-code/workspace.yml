@@ -1,0 +1,64 @@
+# T3 Code workspace declaration — repos, projects, and runtime dependencies.
+# workspace-init.sh reads this on container start. Idempotent: skips existing.
+# Secrets come from Coolify env vars or mounted volumes, never this file.
+
+repos:
+  # Harness (must be first — other setup depends on it)
+  - name: my_claude_dev
+    url: https://github.com/Moon-Knight13/my_claude_dev.git
+    project: true
+    setup:
+      - type: npm
+      - type: python-venv
+        path: mcp-servers
+        requirements: requirements.txt
+      - type: script
+        run: "npm run setup --if-present"
+
+  # Infrastructure
+  - name: homelab_infra
+    url: https://github.com/Moon-Knight13/homelab_infra.git
+    project: true
+
+  - name: homelab_planning # leak-scan:allow
+    url: https://github.com/Moon-Knight13/homelab_planning.git
+    project: true
+
+  # Projects
+  - name: foundryvtt-docker
+    url: https://github.com/Moon-Knight13/foundryvtt-docker.git
+    project: true
+
+  - name: gamefinder
+    url: https://github.com/Moon-Knight13/gamefinder.git
+    project: true
+
+  - name: medicat-usb
+    url: https://github.com/Moon-Knight13/medicat-usb.git
+    project: true
+
+  - name: tuoni-plugins
+    url: https://github.com/Moon-Knight13/tuoni-plugins.git
+    project: true
+
+  - name: 3d_prints
+    url: https://github.com/Moon-Knight13/3d-prints.git
+    project: true
+
+  - name: threat-horizon
+    url: https://github.com/Moon-Knight13/threat-horizon.git
+    project: true
+
+  - name: claude_template_repo
+    url: https://github.com/Moon-Knight13/claude_template_repo.git
+    project: true
+
+  # Non-repo projects
+  - name: DnD
+    project: true
+
+# Scheduled tasks — bootstrapped from my_claude_dev config after clone.
+# Requires: my_claude_dev cloned, t3 serve running, yq installed.
+scheduled_tasks:
+  source: my_claude_dev/config/t3-scheduled-tasks.yaml
+  bootstrap: my_claude_dev/scripts/bootstrap-t3-tasks.sh

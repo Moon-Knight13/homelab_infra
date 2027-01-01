@@ -1,0 +1,16 @@
+---
+# T3 Code orchestration server — post-deploy configuration.
+# Terraform creates the Coolify application; this playbook handles
+# Traefik routing and health verification.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/t3-code.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/t3-code.yml --tags deploy
+#   ansible-playbook -i <inventory> ansible/playbooks/t3-code.yml --tags verify
+
+- name: T3 Code — post-deploy configuration
+  hosts: server
+  become: true
+  roles:
+    - role: deploy-t3-code
+      when: t3_code_enabled | default(false)

@@ -44,6 +44,27 @@ Two-phase. SOPS+age is bootstrap (frozen scope, ~6 keys). HashiCorp Vault is tar
 state (Coolify-managed, runtime secrets). New services get Vault secrets from day one.
 Never add new secret categories to SOPS.
 
+#### Dotenv vs Vault boundary
+Two separate domains. No overlap.
+
+**Dotenv (harness secrets)** — lives on operator workstation, never deployed to infra:
+- Claude API config, RunPod API key
+- MCP server external API keys
+- Harness-only configuration (`.env`, `.env.local`)
+
+**Vault (infrastructure secrets)** — deployed to Legion/Peanut via AppRole auth:
+- Samba/NAS passwords
+- Coolify API tokens
+- UniFi API credentials
+- Service-to-service auth tokens
+- Deploy keys, breakglass passwords
+
+**Rules:**
+- Never move harness secrets into Vault.
+- Never add infrastructure secrets to dotenv files.
+- Dotenv files are operator-scoped, not version-controlled, not deployed.
+- Vault paths are provisioned by Terraform/Ansible, consumed at runtime.
+
 ### NAS integration
 Persistent data and backups target Peanut NAS. Services mounting NAS use Samba paths.
 Backup scripts write to NAS.

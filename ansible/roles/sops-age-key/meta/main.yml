@@ -1,0 +1,8 @@
+galaxy_info:
+  role_name: sops-age-key
+  description: Deploy SOPS age private key to a target host for local decryption
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: ["bookworm", "trixie"]
+dependencies: []

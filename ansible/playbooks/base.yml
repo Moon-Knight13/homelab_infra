@@ -23,4 +23,6 @@
       tags: [always]
       ignore_errors: true
   roles:
+    - role: sops-age-key
+      when: sops_age_key_enabled
     - debian-base

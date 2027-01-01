@@ -34,6 +34,7 @@ vault_nas_backup_dir: "/mnt/nas/backup/vault"
 vault_nas_share: "//peanut/backups"
 vault_nas_mount_options: "vers=3.0,uid=0,gid=0,file_mode=0600,dir_mode=0700,noauto,x-systemd.automount,x-systemd.idle-timeout=60"
 vault_nas_credentials_file: "/root/.nas-backup-credentials"
+vault_nas_host: "peanut"
 vault_nas_samba_user: "deploy"
 
 # KV engine

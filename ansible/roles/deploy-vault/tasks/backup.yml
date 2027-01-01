@@ -8,6 +8,35 @@
     state: present
   when: vault_nas_backup_enabled
 
+- name: Load NAS host SOPS secrets for backup credentials
+  community.sops.load_vars:
+    file: >-
+      {{ playbook_dir }}/../../ansible/inventory/host_vars/{{
+        vault_nas_host }}/{{ vault_nas_host }}.sops.yml
+  no_log: true
+  when:
+    - vault_nas_backup_enabled
+    - vault_secret_source == "sops"
+
+- name: Set NAS backup password fact (SOPS)
+  ansible.builtin.set_fact:
+    _nas_backup_password: "{{ lookup('vars', vault_nas_host ~ '_samba_' ~ vault_nas_samba_user) }}"
+  no_log: true
+  when:
+    - vault_nas_backup_enabled
+    - vault_secret_source == "sops"
+
+- name: Set NAS backup password fact (Vault)
+  ansible.builtin.set_fact:
+    _nas_backup_password: >-
+      {{ lookup('community.hashi_vault.vault_kv2_get',
+         'samba/' ~ vault_nas_host ~ '/' ~ vault_nas_samba_user,
+         engine_mount_point=vault_kv_mount_point)['secret']['value'] }}
+  no_log: true
+  when:
+    - vault_nas_backup_enabled
+    - vault_secret_source == "vault"
+
 - name: Deploy NAS backup credentials file
   ansible.builtin.template:
     src: nas-backup-credentials.j2

@@ -5,7 +5,7 @@ resource "coolify_application" "vault" {
   name             = "vault"
   description      = "HashiCorp Vault — secrets management"
   project_uuid     = coolify_project.homelab_infra.uuid
-  environment_uuid = coolify_project_environment.infra_production.uuid
+  environment_uuid = coolify_environment.infra_production.uuid
   server_uuid      = local.localhost.uuid
 
   build_pack              = "dockercompose"
@@ -31,24 +31,24 @@ resource "coolify_environment_variable" "vault_do_not_track" {
   application_uuid = coolify_application.vault.uuid
   key              = "DO_NOT_TRACK"
   value            = "1"
-  is_build_time    = false
-  is_preview       = false
+  is_build  = false
+  is_preview = false
 }
 
 resource "coolify_environment_variable" "vault_version" {
   application_uuid = coolify_application.vault.uuid
   key              = "VAULT_VERSION"
   value            = var.vault_version
-  is_build_time    = false
-  is_preview       = false
+  is_build  = false
+  is_preview = false
 }
 
 resource "coolify_environment_variable" "vault_port" {
   application_uuid = coolify_application.vault.uuid
   key              = "VAULT_PORT"
   value            = "8200"
-  is_build_time    = false
-  is_preview       = false
+  is_build  = false
+  is_preview = false
 }
 
 resource "coolify_environment_variable" "vault_local_config" {
@@ -66,8 +66,8 @@ resource "coolify_environment_variable" "vault_local_config" {
       prometheus_retention_time = "12h"
     }
   })
-  is_build_time = false
-  is_preview    = false
+  is_build  = false
+  is_preview = false
 }
 
 # --- outputs ------------------------------------------------------------------

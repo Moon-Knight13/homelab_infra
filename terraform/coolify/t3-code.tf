@@ -15,7 +15,7 @@ resource "coolify_application" "t3_code" {
   description = "T3 Code orchestration server — containerized deployment"
 
   project_uuid     = coolify_project.homelab_infra.uuid
-  environment_uuid = coolify_project_environment.infra_production.uuid
+  environment_uuid = coolify_environment.infra_production.uuid
   server_uuid      = local.localhost.uuid
 
   build_pack              = "dockercompose"
@@ -37,42 +37,42 @@ resource "coolify_environment_variable" "t3_code_do_not_track" {
   application_uuid = coolify_application.t3_code.uuid
   key              = "DO_NOT_TRACK"
   value            = "1"
-  is_build_time    = false
+  is_build  = false
 }
 
 resource "coolify_environment_variable" "t3_code_host" {
   application_uuid = coolify_application.t3_code.uuid
   key              = "T3CODE_HOST"
   value            = "0.0.0.0"
-  is_build_time    = false
+  is_build  = false
 }
 
 resource "coolify_environment_variable" "t3_code_port" {
   application_uuid = coolify_application.t3_code.uuid
   key              = "T3CODE_PORT"
   value            = "3773"
-  is_build_time    = false
+  is_build  = false
 }
 
 resource "coolify_environment_variable" "t3_code_channel" {
   application_uuid = coolify_application.t3_code.uuid
   key              = "T3_CHANNEL"
   value            = var.t3_code_channel
-  is_build_time    = true
+  is_build  = true
 }
 
 resource "coolify_environment_variable" "t3_code_memory_limit" {
   application_uuid = coolify_application.t3_code.uuid
   key              = "T3_MEMORY_LIMIT"
   value            = "8G"
-  is_build_time    = false
+  is_build  = false
 }
 
 resource "coolify_environment_variable" "t3_code_cpu_limit" {
   application_uuid = coolify_application.t3_code.uuid
   key              = "T3_CPU_LIMIT"
   value            = "4.0"
-  is_build_time    = false
+  is_build  = false
 }
 
 output "t3_code_application_uuid" {

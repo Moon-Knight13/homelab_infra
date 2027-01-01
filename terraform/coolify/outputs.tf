@@ -20,8 +20,8 @@ output "project_ids" {
 output "environment_ids" {
   description = "Map of project name to production environment UUID"
   value = {
-    homelab-core  = coolify_project_environment.core_production.uuid
-    homelab-media = coolify_project_environment.media_production.uuid
-    homelab-infra = coolify_project_environment.infra_production.uuid
+    homelab-core  = coolify_environment.core_production.uuid
+    homelab-media = coolify_environment.media_production.uuid
+    homelab-infra = coolify_environment.infra_production.uuid
   }
 }

@@ -106,7 +106,7 @@ Expected: `"initialized": true`, `"sealed": false`.
 ansible-playbook -i <inventory> ansible/playbooks/vault.yml
 ```
 
-This re-applies policies, AppRole config, and backup schedule.
+This re-applies policies, periodic token auth, and backup schedule.
 
 ## Re-roll Credentials (Full Re-init)
 
@@ -130,11 +130,12 @@ When backup restoration is not viable.
    - Write to Vault KV at the expected path
    - Update the service configuration to use the new credential
 
-5. Update SOPS-encrypted AppRole credentials if they changed:
+5. Verify Ansible periodic token is valid (stored at `/etc/vault/ansible-token`
+   on Legion, 1-year self-renewing):
    ```bash
-   scripts/sops-homelab.sh generate vault_approle_role_id --file ansible/inventory/group_vars/server.sops.yml
-   scripts/sops-homelab.sh generate vault_approle_secret_id --file ansible/inventory/group_vars/server.sops.yml
+   ssh legion 'vault token lookup -address=http://127.0.0.1:8200 $(cat /etc/vault/ansible-token)'
    ```
+   If expired, generate a new periodic token and deploy via Ansible.
 
 ## Verifying Backups
 

@@ -23,6 +23,7 @@ vault_backup_dir: "/data/vault-backups"
 vault_backup_script: "/usr/local/sbin/vault-backup.sh"
 vault_backup_hour: "3"
 vault_backup_minute: "0"
+# Deprecated: superseded by vault_backup_retention_count
 vault_backup_retention_days: 7
 vault_backup_retention_count: 7
 

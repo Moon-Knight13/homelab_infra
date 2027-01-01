@@ -1,4 +1,82 @@
 ---
+# ---------------------------------------------------------------------------
+# NAS mount for off-host backup (conditional)
+# ---------------------------------------------------------------------------
+- name: Install cifs-utils for NAS mount
+  ansible.builtin.apt:
+    name: cifs-utils
+    state: present
+  when: vault_nas_backup_enabled
+
+- name: Load NAS host SOPS secrets for backup credentials
+  community.sops.load_vars:
+    file: >-
+      {{ playbook_dir }}/../../ansible/inventory/host_vars/{{
+        vault_nas_host }}/{{ vault_nas_host }}.sops.yml
+  no_log: true
+  when:
+    - vault_nas_backup_enabled
+    - vault_secret_source == "sops"
+
+- name: Set NAS backup password fact (SOPS)
+  ansible.builtin.set_fact:
+    _nas_backup_password: "{{ lookup('vars', vault_nas_host ~ '_samba_' ~ vault_nas_samba_user) }}"
+  no_log: true
+  when:
+    - vault_nas_backup_enabled
+    - vault_secret_source == "sops"
+
+- name: Set NAS backup password fact (Vault)
+  ansible.builtin.set_fact:
+    _nas_backup_password: >-
+      {{ lookup('community.hashi_vault.vault_kv2_get',
+         'samba/' ~ vault_nas_host ~ '/' ~ vault_nas_samba_user,
+         engine_mount_point=vault_kv_mount_point)['secret']['value'] }}
+  no_log: true
+  when:
+    - vault_nas_backup_enabled
+    - vault_secret_source == "vault"
+
+- name: Deploy NAS backup credentials file
+  ansible.builtin.template:
+    src: nas-backup-credentials.j2
+    dest: "{{ vault_nas_credentials_file }}"
+    owner: root
+    group: root
+    mode: "0400"
+  when: vault_nas_backup_enabled
+  no_log: true
+
+- name: Create NAS mount point
+  ansible.builtin.file:
+    path: "{{ vault_nas_backup_mount_point }}"
+    state: directory
+    mode: "0700"
+    owner: root
+    group: root
+  when: vault_nas_backup_enabled
+
+- name: Mount NAS backup share
+  ansible.posix.mount:
+    path: "{{ vault_nas_backup_mount_point }}"
+    src: "{{ vault_nas_share }}"
+    fstype: cifs
+    opts: "credentials={{ vault_nas_credentials_file }},{{ vault_nas_mount_options }}"
+    state: mounted
+  when: vault_nas_backup_enabled
+
+- name: Create Vault backup directory on NAS
+  ansible.builtin.file:
+    path: "{{ vault_nas_backup_dir }}"
+    state: directory
+    mode: "0700"
+    owner: root
+    group: root
+  when: vault_nas_backup_enabled
+
+# ---------------------------------------------------------------------------
+# Local backup directory + script + timer
+# ---------------------------------------------------------------------------
 - name: Create Vault backup directory
   ansible.builtin.file:
     path: "{{ vault_backup_dir }}"
@@ -24,6 +102,8 @@
     content: |
       [Unit]
       Description=Vault data backup
+      Wants=network-online.target
+      After=network-online.target
 
       [Service]
       Type=oneshot

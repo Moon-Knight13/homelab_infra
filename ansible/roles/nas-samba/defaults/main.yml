@@ -56,8 +56,5 @@ nas_nfs_exports:
   - path: "/srv/nas/data/media"
     options: "rw,sync,no_subtree_check,no_root_squash"
 
-# Secret source: "sops" (default, existing SOPS workflow) or "vault" (Vault KV v2)
-vault_secret_source: "sops"
-
 # UFW
 nas_ufw_allow_samba: true

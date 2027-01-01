@@ -15,7 +15,9 @@
         file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
       no_log: true
       tags: [always]
-      when: coolify_enabled | default(false)
+      when:
+        - vault_secret_source | default('vault') == 'sops'
+        - coolify_enabled | default(false)
   roles:
     - role: deploy-coolify
       when: coolify_enabled | default(false)

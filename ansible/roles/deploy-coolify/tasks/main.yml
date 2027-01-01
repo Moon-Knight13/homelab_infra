@@ -3,6 +3,13 @@
   ansible.builtin.import_tasks: teardown.yml
   tags: [teardown, never]
 
+- name: Load Coolify secrets (dual-source)
+  ansible.builtin.include_tasks:
+    file: load-secrets.yml
+    apply:
+      tags: [always]
+  tags: [always]
+
 - name: Install Coolify
   ansible.builtin.import_tasks: install.yml
   tags: [install]

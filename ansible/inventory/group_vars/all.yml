@@ -1,0 +1,11 @@
+---
+# Defaults for all hosts.
+
+# Secret source: "vault" reads from Vault KV v2, "sops" reads from SOPS-encrypted files.
+# Default: vault (steady-state). Override to sops during fresh deploy before Vault exists.
+vault_secret_source: vault
+
+# Vault connection defaults for secret lookups (used when vault_secret_source == vault).
+vault_lookup_addr: "http://127.0.0.1:8200"
+vault_lookup_token_file: "/etc/vault/ansible-token"
+vault_lookup_mount_point: "secret"

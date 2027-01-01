@@ -134,8 +134,10 @@
   vars:
     _samba_pass: >-
       {{ lookup('community.hashi_vault.vault_kv2_get',
-         'samba/' ~ inventory_hostname ~ '/' ~ item,
-         engine_mount_point=vault_kv_mount_point | default('secret'))['secret']['value'] }}
+         'homelab/samba/' ~ inventory_hostname ~ '/' ~ item,
+         url=vault_lookup_addr,
+         token=lookup('file', vault_lookup_token_file),
+         engine_mount_point=vault_lookup_mount_point)['secret']['value'] }}
   loop: "{{ nas_samba_users | map(attribute='name') }}"
   no_log: true
   changed_when: false

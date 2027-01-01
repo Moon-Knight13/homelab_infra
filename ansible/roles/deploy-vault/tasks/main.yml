@@ -1,4 +1,11 @@
 ---
+- name: Load Vault role secrets (dual-source)
+  ansible.builtin.include_tasks:
+    file: load-secrets.yml
+    apply:
+      tags: [always]
+  tags: [always]
+
 - name: Deploy Vault via Coolify
   ansible.builtin.import_tasks: deploy.yml
   tags: [vault, deploy]

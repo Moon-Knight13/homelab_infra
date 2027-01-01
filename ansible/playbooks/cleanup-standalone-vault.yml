@@ -1,0 +1,14 @@
+---
+# One-shot playbook: remove the old standalone Vault Docker Compose stack
+# from /opt/vault/ after verifying Coolify-managed Vault is healthy.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/cleanup-standalone-vault.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/cleanup-standalone-vault.yml --check --diff
+
+- name: Remove standalone Vault container
+  hosts: legion
+  become: true
+  tags: [vault, cleanup]
+  roles:
+    - cleanup-standalone-vault

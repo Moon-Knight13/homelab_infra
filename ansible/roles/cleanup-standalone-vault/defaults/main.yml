@@ -1,0 +1,7 @@
+---
+standalone_vault_dir: "/opt/vault"
+standalone_vault_compose_file: "{{ standalone_vault_dir }}/docker-compose.yml"
+
+vault_health_url: "https://vault.home.lab/v1/sys/health"
+vault_health_retries: 3
+vault_health_delay: 5

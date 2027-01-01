@@ -1,0 +1,92 @@
+---
+# Removes the old standalone Vault Docker Compose stack at /opt/vault/.
+# Pre-check: Coolify-managed Vault must be healthy before anything is removed.
+# Coolify Vault uses Docker named volumes, so /opt/vault/ is fully orphaned.
+
+# --- Pre-check: Coolify Vault must be healthy --------------------------------
+
+- name: Verify Coolify-managed Vault is healthy
+  ansible.builtin.uri:
+    url: "{{ vault_health_url }}"
+    method: GET
+    status_code: [200, 429, 472, 473]
+    validate_certs: false
+  register: _coolify_vault_health
+  retries: "{{ vault_health_retries }}"
+  delay: "{{ vault_health_delay }}"
+  until: _coolify_vault_health.status | default(0) in [200, 429, 472, 473]
+
+- name: Abort if Coolify Vault is not reachable
+  ansible.builtin.assert:
+    that:
+      - _coolify_vault_health.status | default(0) in [200, 429, 472, 473]
+    fail_msg: >-
+      Coolify-managed Vault at {{ vault_health_url }} is not healthy
+      (status={{ _coolify_vault_health.status | default('unreachable') }}).
+      Aborting cleanup to prevent data loss.
+
+# --- Check if standalone stack exists ----------------------------------------
+
+- name: Check if standalone compose file exists
+  ansible.builtin.stat:
+    path: "{{ standalone_vault_compose_file }}"
+  register: _standalone_compose
+
+- name: Check if standalone directory exists
+  ansible.builtin.stat:
+    path: "{{ standalone_vault_dir }}"
+  register: _standalone_dir
+
+# --- Stop and remove standalone stack ----------------------------------------
+
+- name: Stop standalone Vault Docker Compose stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ standalone_vault_dir }}"
+    state: absent
+    remove_volumes: false
+  when: _standalone_compose.stat.exists
+
+- name: Find orphaned standalone Vault containers (compose file already gone)
+  ansible.builtin.command:
+    cmd: >-
+      docker ps -a
+      --filter "label=com.docker.compose.project.working_dir={{ standalone_vault_dir }}"
+      --format '{{ '{{' }}.ID{{ '}}' }}'
+  register: _orphan_containers
+  changed_when: false
+  when: not _standalone_compose.stat.exists
+
+- name: Remove orphaned standalone Vault containers
+  ansible.builtin.command:
+    cmd: "docker rm -f {{ item }}"
+  loop: "{{ _orphan_containers.stdout_lines | default([]) }}"
+  when:
+    - not _standalone_compose.stat.exists
+    - _orphan_containers.stdout_lines | default([]) | length > 0
+
+- name: Remove standalone Vault directory
+  ansible.builtin.file:
+    path: "{{ standalone_vault_dir }}"
+    state: absent
+  when: _standalone_dir.stat.exists
+
+# --- Post-check: Coolify Vault still healthy ---------------------------------
+
+- name: Verify Coolify Vault still healthy after cleanup
+  ansible.builtin.uri:
+    url: "{{ vault_health_url }}"
+    method: GET
+    status_code: [200, 429, 472, 473]
+    validate_certs: false
+  register: _post_cleanup_health
+  retries: "{{ vault_health_retries }}"
+  delay: "{{ vault_health_delay }}"
+  until: _post_cleanup_health.status | default(0) in [200, 429, 472, 473]
+
+- name: Report cleanup result
+  ansible.builtin.debug:
+    msg: >-
+      Standalone Vault cleanup complete.
+      Compose removed: {{ _standalone_compose.stat.exists }}.
+      Directory removed: {{ _standalone_dir.stat.exists }}.
+      Coolify Vault status: {{ _post_cleanup_health.status }}.

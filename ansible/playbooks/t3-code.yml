@@ -1,0 +1,17 @@
+---
+# T3 Code port exposure — expose T3 Code container ports to the host.
+#
+# T3 Code manages its own Docker container; this role does not replace it.
+# Instead it deploys a socat-based proxy that forwards a host port to the
+# container, enabling cross-machine T3 environment linking.
+#
+# Usage:
+#   ansible-playbook -i <inventory> ansible/playbooks/t3-code.yml
+#   ansible-playbook -i <inventory> ansible/playbooks/t3-code.yml --limit legion
+
+- name: T3 Code port exposure
+  hosts: server
+  become: true
+  roles:
+    - role: t3-code-expose
+      tags: [t3-code]

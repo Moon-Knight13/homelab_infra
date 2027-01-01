@@ -1,0 +1,15 @@
+---
+t3_code_expose_enabled: false
+
+# Docker container name filter passed to `docker ps -f name=`.
+# Required when enabled. Examples: "t3-code", "claude-code".
+t3_code_container_filter: ""
+
+t3_code_host_port: 3773
+t3_code_container_port: 3773
+
+# Bind address — restrict to a specific interface IP if needed.
+t3_code_bind_address: "0.0.0.0"
+
+# Seconds between container IP health checks.
+t3_code_health_interval: 30

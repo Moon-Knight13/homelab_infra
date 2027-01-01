@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Forward host:{{ t3_code_host_port }} -> T3 Code container:{{ t3_code_container_port }}
+set -euo pipefail
+
+CONTAINER_FILTER="{{ t3_code_container_filter }}"
+BIND="{{ t3_code_bind_address }}"
+HOST_PORT="{{ t3_code_host_port }}"
+CONTAINER_PORT="{{ t3_code_container_port }}"
+HEALTH_INTERVAL="{{ t3_code_health_interval }}"
+
+discover_ip() {
+    local cid
+    cid=$(docker ps -qf "name=${CONTAINER_FILTER}" | head -1)
+    [ -n "$cid" ] || return 1
+    docker inspect -f '{% raw %}{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}{% endraw %}' "$cid"
+}
+
+while true; do
+    CONTAINER_IP=$(discover_ip 2>/dev/null) && [ -n "$CONTAINER_IP" ] && break
+    echo "Waiting for container matching '${CONTAINER_FILTER}'..."
+    sleep 5
+done
+
+echo "Forwarding ${BIND}:${HOST_PORT} -> ${CONTAINER_IP}:${CONTAINER_PORT}"
+
+socat "TCP-LISTEN:${HOST_PORT},bind=${BIND},fork,reuseaddr" \
+      "TCP:${CONTAINER_IP}:${CONTAINER_PORT}" &
+SOCAT_PID=$!
+
+cleanup() { kill "$SOCAT_PID" 2>/dev/null || true; exit 0; }
+trap cleanup TERM INT
+
+while kill -0 "$SOCAT_PID" 2>/dev/null; do
+    sleep "$HEALTH_INTERVAL"
+    NEW_IP=$(discover_ip 2>/dev/null) || NEW_IP=""
+    if [ "$NEW_IP" != "$CONTAINER_IP" ]; then
+        echo "Container IP changed: ${CONTAINER_IP} -> ${NEW_IP:-gone}. Exiting for restart."
+        kill "$SOCAT_PID" 2>/dev/null || true
+        exit 1
+    fi
+done

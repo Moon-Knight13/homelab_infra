@@ -1,0 +1,10 @@
+---
+- name: reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: restart t3-code-proxy
+  ansible.builtin.systemd:
+    name: t3-code-proxy
+    state: restarted
+  when: t3_code_expose_enabled

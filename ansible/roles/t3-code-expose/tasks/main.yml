@@ -1,0 +1,61 @@
+---
+- name: Validate container filter is set
+  ansible.builtin.assert:
+    that:
+      - t3_code_container_filter | length > 0
+    fail_msg: "t3_code_container_filter must name a Docker container (e.g. 't3-code')"
+  when: t3_code_expose_enabled
+
+- name: Install socat
+  ansible.builtin.apt:
+    name: socat
+    state: present
+  when: t3_code_expose_enabled
+
+- name: Deploy T3 Code proxy script
+  ansible.builtin.template:
+    src: t3-code-proxy.sh.j2
+    dest: /usr/local/bin/t3-code-proxy.sh
+    owner: root
+    group: root
+    mode: "0750"
+  notify: restart t3-code-proxy
+  when: t3_code_expose_enabled
+
+- name: Deploy T3 Code proxy systemd unit
+  ansible.builtin.template:
+    src: t3-code-proxy.service.j2
+    dest: /etc/systemd/system/t3-code-proxy.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - reload systemd
+    - restart t3-code-proxy
+  when: t3_code_expose_enabled
+
+- name: Enable and start T3 Code proxy
+  ansible.builtin.systemd:
+    name: t3-code-proxy
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: t3_code_expose_enabled
+
+- name: Stop and disable T3 Code proxy
+  ansible.builtin.systemd:
+    name: t3-code-proxy
+    enabled: false
+    state: stopped
+  when: not t3_code_expose_enabled
+  failed_when: false
+
+- name: Remove T3 Code proxy files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /usr/local/bin/t3-code-proxy.sh
+    - /etc/systemd/system/t3-code-proxy.service
+  notify: reload systemd
+  when: not t3_code_expose_enabled

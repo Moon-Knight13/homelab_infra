@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  role_name: t3-code-expose
+  description: Expose a T3 Code container port to the host via socat proxy
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [bookworm, trixie]
+dependencies:
+  - docker-host

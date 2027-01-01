@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+[Unit]
+Description=T3 Code port forwarder ({{ t3_code_bind_address }}:{{ t3_code_host_port }} -> container:{{ t3_code_container_port }})
+After=docker.service
+BindsTo=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/t3-code-proxy.sh
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

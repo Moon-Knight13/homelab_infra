@@ -77,10 +77,17 @@ Coolify's Traefik handles `*.home.lab` wildcard TLS via mkcert. Each service get
 Terraform creates Coolify service → Ansible runs post-deploy config (init, secrets,
 health) → playbook wires into site.yml. Full pattern: `docs/COOLIFY_SERVICE_PATTERN.md`.
 
+### Credential automation
+Never create manual wrapper scripts for sops, terraform credentials, or
+ansible-vault. Ansible handles SOPS decryption via `community.sops.load_vars`
+in playbook pre_tasks. Terraform credentials are injected by Ansible, not
+by manual export. See `docs/COOLIFY_SERVICE_PATTERN.md` Decision 8.
+
 ### Prohibited
 - Standalone Docker Compose on Legion.
 - Manual Coolify UI clicks for service config.
 - New SOPS secret categories.
+- Manual `sops -d` wrapper scripts or bare `export` for Terraform credentials.
 - Deploying services without checking dependencies.
 
 ## Open issues

@@ -17,7 +17,7 @@
       - _vault_coolify_container.stdout | length > 0
     fail_msg: >-
       No Coolify-managed Vault container found.
-      Run 'terraform apply' in terraform/coolify/ first.
+      Run the vault playbook which handles Coolify application creation automatically.
 
 - name: Deploy Traefik route for Vault
   ansible.builtin.template:

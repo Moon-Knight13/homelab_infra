@@ -12,14 +12,16 @@ Provider: [`coolify-terraform/coolify`](https://registry.terraform.io/providers/
 
 ## Setup
 
+Credentials are managed by Ansible, not manual export. The Coolify playbook
+decrypts SOPS secrets at runtime and passes them to Terraform as environment
+variables. See `docs/COOLIFY_SERVICE_PATTERN.md` Decision 8.
+
+For one-off plan/apply during development:
+
 ```bash
 cd terraform/coolify
-
-# Set the API token (never hardcode)
-export COOLIFY_TOKEN="your-api-token-here"
-
 terraform init
-terraform plan
+terraform plan   # uses TF_VAR_coolify_token from Ansible environment
 terraform apply
 ```
 

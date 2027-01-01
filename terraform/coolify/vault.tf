@@ -1,5 +1,9 @@
-# Vault — Coolify-managed application
-# Pattern: docs/COOLIFY_SERVICE_PATTERN.md
+# DEPRECATED: Vault application is now created by Ansible via Coolify API
+# (ansible/roles/deploy-vault/tasks/deploy.yml). This file is kept as
+# reference for the resource shape; do not terraform-apply it alongside
+# the Ansible-driven deployment.
+#
+# Original pattern: docs/COOLIFY_SERVICE_PATTERN.md
 
 resource "coolify_application" "vault" {
   name             = "vault"

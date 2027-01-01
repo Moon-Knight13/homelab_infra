@@ -1,23 +1,206 @@
 ---
-# Vault lifecycle is Coolify-managed (Terraform creates the application).
-# This file deploys the Traefik route and waits for healthy.
+# Create and deploy Vault via Coolify REST API.
+# Same pattern as deploy-coolify/tasks/verify.yml (Bearer token, uri module).
+# Replaces Terraform for application lifecycle — Ansible is the single orchestrator.
 
-- name: Verify Vault container exists (Coolify-managed)
+- name: Set Coolify API facts
+  ansible.builtin.set_fact:
+    _coolify_url: "http://localhost:{{ coolify_port_http }}"
+    _coolify_headers:
+      Authorization: "Bearer {{ coolify_api_token | default(vault_coolify_api_token) }}"
+      Content-Type: "application/json"
+      Accept: "application/json"
+  no_log: true
+
+# --- Resolve localhost server UUID ----------------------------------------
+
+- name: Get Coolify servers
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/servers"
+    method: GET
+    headers: "{{ _coolify_headers }}"
+    status_code: 200
+  register: _servers
+  no_log: true
+
+- name: Resolve localhost server UUID
+  ansible.builtin.set_fact:
+    _server_uuid: >-
+      {{ (_servers.json | selectattr('ip', 'in', ['localhost', '127.0.0.1', 'host.docker.internal']) | first).uuid }}
+
+- name: Assert localhost server found
+  ansible.builtin.assert:
+    that:
+      - _server_uuid | length > 0
+    fail_msg: "No localhost server found in Coolify"
+
+# --- Find or create project -----------------------------------------------
+
+- name: List Coolify projects
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/projects"
+    method: GET
+    headers: "{{ _coolify_headers }}"
+    status_code: 200
+  register: _projects
+  no_log: true
+
+- name: Search for existing project
+  ansible.builtin.set_fact:
+    _project_matches: >-
+      {{ _projects.json | selectattr('name', 'equalto', vault_coolify_project_name) | list }}
+
+- name: Create project
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/projects"
+    method: POST
+    headers: "{{ _coolify_headers }}"
+    body_format: json
+    body:
+      name: "{{ vault_coolify_project_name }}"
+      description: "Infrastructure services"
+    status_code: [200, 201]
+  register: _created_project
+  when: _project_matches | length == 0
+  no_log: true
+
+- name: Set project UUID
+  ansible.builtin.set_fact:
+    _project_uuid: >-
+      {{ (_project_matches | first).uuid if _project_matches | length > 0
+         else _created_project.json.uuid }}
+
+# --- Find or create environment -------------------------------------------
+
+- name: Get project details
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/projects/{{ _project_uuid }}"
+    method: GET
+    headers: "{{ _coolify_headers }}"
+    status_code: 200
+  register: _project_detail
+  no_log: true
+
+- name: Search for existing environment
+  ansible.builtin.set_fact:
+    _env_matches: >-
+      {{ _project_detail.json.environments | default([])
+         | selectattr('name', 'equalto', vault_coolify_environment_name) | list }}
+
+- name: Create environment
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/projects/{{ _project_uuid }}/environments"
+    method: POST
+    headers: "{{ _coolify_headers }}"
+    body_format: json
+    body:
+      name: "{{ vault_coolify_environment_name }}"
+      description: "Production environment for infrastructure services"
+    status_code: [200, 201]
+  register: _created_env
+  when: _env_matches | length == 0
+  no_log: true
+
+# --- Find or create Vault application ------------------------------------
+
+- name: List applications
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/applications"
+    method: GET
+    headers: "{{ _coolify_headers }}"
+    status_code: 200
+  register: _applications
+  no_log: true
+
+- name: Search for existing Vault application
+  ansible.builtin.set_fact:
+    _vault_app_matches: >-
+      {{ _applications.json | selectattr('name', 'equalto', vault_coolify_app_name) | list }}
+
+- name: Create Vault application
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/applications/public"
+    method: POST
+    headers: "{{ _coolify_headers }}"
+    body_format: json
+    body:
+      server_uuid: "{{ _server_uuid }}"
+      project_uuid: "{{ _project_uuid }}"
+      environment_name: "{{ vault_coolify_environment_name }}"
+      name: "{{ vault_coolify_app_name }}"
+      description: "HashiCorp Vault — secrets management"
+      build_pack: "dockercompose"
+      git_repository: "{{ vault_coolify_git_repository }}"
+      git_branch: "{{ vault_coolify_git_branch }}"
+      base_directory: "{{ vault_coolify_base_directory }}"
+      docker_compose_location: "{{ vault_coolify_compose_path }}"
+      ports_exposes: "{{ vault_port | string }}"
+      ports_mappings: "{{ vault_port }}:{{ vault_port }}"
+      instant_deploy: false
+      limits_memory: "{{ vault_coolify_limits_memory }}"
+      limits_cpus: "{{ vault_coolify_limits_cpus }}"
+    status_code: [200, 201]
+  register: _created_app
+  when: _vault_app_matches | length == 0
+  no_log: true
+
+- name: Set Vault application UUID
+  ansible.builtin.set_fact:
+    _vault_app_uuid: >-
+      {{ (_vault_app_matches | first).uuid if _vault_app_matches | length > 0
+         else _created_app.json.uuid }}
+
+# --- Environment variables ------------------------------------------------
+
+- name: Get current application env vars
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/applications/{{ _vault_app_uuid }}/envs"
+    method: GET
+    headers: "{{ _coolify_headers }}"
+    status_code: 200
+  register: _current_envs
+  no_log: true
+
+- name: Set Vault environment variables
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/applications/{{ _vault_app_uuid }}/envs"
+    method: POST
+    headers: "{{ _coolify_headers }}"
+    body_format: json
+    body:
+      key: "{{ item.key }}"
+      value: "{{ item.value }}"
+      is_build_time: false
+      is_preview: false
+    status_code: [200, 201]
+  loop: "{{ vault_coolify_env_vars }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.key not in (_current_envs.json | default([]) | map(attribute='key') | list)
+  no_log: true
+
+# --- Deploy if not running ------------------------------------------------
+
+- name: Check Vault container is running
   ansible.builtin.command:
     cmd: >-
       docker ps --filter "label=coolify.applicationId"
       --filter "ancestor=hashicorp/vault:{{ vault_version }}"
       --format '{{ '{{' }}.ID{{ '}}' }}'
-  register: _vault_coolify_container
+  register: _vault_container
   changed_when: false
+  no_log: true
 
-- name: Fail if Coolify has not started Vault
-  ansible.builtin.assert:
-    that:
-      - _vault_coolify_container.stdout | length > 0
-    fail_msg: >-
-      No Coolify-managed Vault container found.
-      Run the vault playbook which handles Coolify application creation automatically.
+- name: Start Vault application
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/applications/{{ _vault_app_uuid }}/start"
+    method: POST
+    headers: "{{ _coolify_headers }}"
+    status_code: [200, 201]
+  when: _vault_container.stdout | length == 0
+  no_log: true
+
+# --- Traefik route --------------------------------------------------------
 
 - name: Deploy Traefik route for Vault
   ansible.builtin.template:
@@ -27,6 +210,8 @@
     group: root
     mode: "0644"
   when: coolify_tls_enabled | default(false)
+
+# --- Health check ---------------------------------------------------------
 
 - name: Wait for Vault to be reachable
   ansible.builtin.uri:

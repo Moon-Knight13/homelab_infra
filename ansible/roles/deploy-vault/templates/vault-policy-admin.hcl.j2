@@ -1,0 +1,19 @@
+# Policy for Ansible provisioning — read+write secrets into Vault
+
+# Service secret paths — full CRUD for provisioning
+{% for svc_path in vault_service_paths %}
+path "{{ vault_kv_mount_point }}/data/{{ svc_path }}/*" {
+  capabilities = ["create", "update", "read", "delete", "list"]
+}
+
+{% endfor %}
+# Metadata access for service paths
+{% for svc_path in vault_service_paths %}
+path "{{ vault_kv_mount_point }}/metadata/{{ svc_path }}/*" {
+  capabilities = ["read", "list", "delete"]
+}
+
+{% endfor %}
+path "auth/token/lookup-self" {
+  capabilities = ["read"]
+}

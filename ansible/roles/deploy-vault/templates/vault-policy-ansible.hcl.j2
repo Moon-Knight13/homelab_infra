@@ -1,17 +1,19 @@
-# Policy for Ansible AppRole — read secrets, write samba passwords
+# Policy for Ansible AppRole — read secrets for service deployment
 
-path "{{ vault_kv_mount_point }}/data/*" {
+# Service secret paths — read-only for deploy
+{% for svc_path in vault_service_paths %}
+path "{{ vault_kv_mount_point }}/data/{{ svc_path }}/*" {
   capabilities = ["read", "list"]
 }
 
-path "{{ vault_kv_mount_point }}/data/samba/*" {
-  capabilities = ["create", "update", "read", "list"]
-}
-
-path "{{ vault_kv_mount_point }}/metadata/*" {
+{% endfor %}
+# Metadata access for service paths
+{% for svc_path in vault_service_paths %}
+path "{{ vault_kv_mount_point }}/metadata/{{ svc_path }}/*" {
   capabilities = ["read", "list"]
 }
 
+{% endfor %}
 path "auth/token/lookup-self" {
   capabilities = ["read"]
 }

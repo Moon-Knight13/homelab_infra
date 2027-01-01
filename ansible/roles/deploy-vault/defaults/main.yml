@@ -28,9 +28,20 @@ vault_backup_retention_days: 7
 # KV engine
 vault_kv_mount_point: "secret"
 
+# Policies
+vault_policy_name: "ansible-deploy"
+vault_admin_policy_name: "ansible-admin"
+
+# Service secret paths under KV mount
+vault_service_paths:
+  - homelab/coolify
+  - homelab/gatus
+  - homelab/nas-samba
+  - homelab/mcp
+  - homelab/unifi
+
 # AppRole
 vault_approle_role_name: "ansible-deploy"
-vault_policy_name: "ansible-deploy"
 vault_approle_sops_file: "{{ playbook_dir }}/../inventory/group_vars/server.sops.yml"
 
 # Coolify deployment (API-driven — Ansible is the single orchestrator)

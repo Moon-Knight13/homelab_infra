@@ -7,6 +7,10 @@
   ansible.builtin.import_tasks: configure.yml
   tags: [vault, configure]
 
+- name: Write Vault policies for service paths
+  ansible.builtin.import_tasks: policies.yml
+  tags: [vault, policies]
+
 - name: Configure AppRole auth for Ansible
   ansible.builtin.import_tasks: approle.yml
   tags: [vault, approle]

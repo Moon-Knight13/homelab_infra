@@ -1,0 +1,68 @@
+---
+- name: Write ansible-deploy policy
+  ansible.builtin.uri:
+    url: "{{ vault_internal_addr }}/v1/sys/policies/acl/{{ vault_policy_name }}"
+    method: PUT
+    headers:
+      X-Vault-Token: "{{ _vault_root_token }}"
+    body_format: json
+    body:
+      policy: "{{ lookup('template', 'vault-policy-ansible.hcl.j2') }}"
+    status_code: [200, 204]
+  when: _vault_root_token is defined
+  no_log: true
+
+- name: Write ansible-admin policy
+  ansible.builtin.uri:
+    url: >-
+      {{ vault_internal_addr }}/v1/sys/policies/acl/{{
+      vault_admin_policy_name }}
+    method: PUT
+    headers:
+      X-Vault-Token: "{{ _vault_root_token }}"
+    body_format: json
+    body:
+      policy: >-
+        {{ lookup('template', 'vault-policy-admin.hcl.j2') }}
+    status_code: [200, 204]
+  when: _vault_root_token is defined
+  no_log: true
+
+- name: Verify ansible-deploy policy exists
+  ansible.builtin.uri:
+    url: >-
+      {{ vault_internal_addr }}/v1/sys/policies/acl/{{
+      vault_policy_name }}
+    method: GET
+    headers:
+      X-Vault-Token: "{{ _vault_root_token }}"
+    status_code: 200
+  register: _vault_deploy_policy_check
+  when: _vault_root_token is defined
+  no_log: true
+
+- name: Verify ansible-admin policy exists
+  ansible.builtin.uri:
+    url: >-
+      {{ vault_internal_addr }}/v1/sys/policies/acl/{{
+      vault_admin_policy_name }}
+    method: GET
+    headers:
+      X-Vault-Token: "{{ _vault_root_token }}"
+    status_code: 200
+  register: _vault_admin_policy_check
+  when: _vault_root_token is defined
+  no_log: true
+
+- name: Show policy deployment summary
+  ansible.builtin.debug:
+    msg:
+      - >-
+        Vault policies written for
+        {{ vault_service_paths | length }} service paths
+      - >-
+        Policies: {{ vault_policy_name }},
+        {{ vault_admin_policy_name }}
+      - >-
+        Service paths:
+        {{ vault_service_paths | join(', ') }}

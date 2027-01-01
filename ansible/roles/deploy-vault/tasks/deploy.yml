@@ -150,6 +150,17 @@
       {{ (_vault_app_matches | first).uuid if _vault_app_matches | length > 0
          else _created_app.json.uuid }}
 
+- name: Ensure application config matches desired state
+  ansible.builtin.uri:
+    url: "{{ _coolify_url }}/api/v1/applications/{{ _vault_app_uuid }}"
+    method: PATCH
+    headers: "{{ _coolify_headers }}"
+    body_format: json
+    body:
+      base_directory: "{{ vault_coolify_base_directory }}"
+      docker_compose_location: "{{ vault_coolify_compose_path }}"
+    status_code: [200, 201]
+
 # --- Environment variables ------------------------------------------------
 
 - name: Get current application env vars
@@ -217,6 +228,6 @@
     method: GET
     status_code: [200, 429, 472, 501, 503]
   register: _vault_health
-  until: _vault_health.status is defined
+  until: _vault_health.status | default(-1) | int in [200, 429, 472, 501, 503]
   retries: 30
   delay: 5

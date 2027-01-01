@@ -33,9 +33,42 @@ vault_approle_role_name: "ansible-deploy"
 vault_policy_name: "ansible-deploy"
 vault_approle_sops_file: "{{ playbook_dir }}/../inventory/group_vars/server.sops.yml"
 
-# Coolify deployment
-vault_coolify_project_name: "vault"
-vault_coolify_compose_path: "containers/vault/docker-compose.yml"
+# Coolify deployment (API-driven — Ansible is the single orchestrator)
+vault_coolify_project_name: "homelab-infra"
+vault_coolify_environment_name: "production"
+vault_coolify_app_name: "vault"
+vault_coolify_git_repository: "https://github.com/Moon-Knight13/homelab_infra"
+vault_coolify_git_branch: "main"
+vault_coolify_base_directory: "/containers/vault"
+vault_coolify_compose_path: "/containers/vault/docker-compose.yml"
+vault_coolify_limits_memory: "512M"
+vault_coolify_limits_cpus: "1"
+
+vault_coolify_local_config:
+  backend:
+    file:
+      path: "/vault/data"
+  listener:
+    tcp:
+      address: "0.0.0.0:8200"
+      tls_disable: 1
+  ui: true
+  disable_mlock: false
+  api_addr: "http://0.0.0.0:8200"
+  log_level: "info"
+  telemetry:
+    disable_hostname: true
+    prometheus_retention_time: "12h"
+
+vault_coolify_env_vars:
+  - key: DO_NOT_TRACK
+    value: "1"
+  - key: VAULT_VERSION
+    value: "{{ vault_version }}"
+  - key: VAULT_PORT
+    value: "{{ vault_port | string }}"
+  - key: VAULT_LOCAL_CONFIG
+    value: "{{ vault_coolify_local_config | to_json }}"
 
 # Traefik route — deployed to Coolify's dynamic config directory
 vault_traefik_config_dir: "{{ coolify_data_dir | default('/data/coolify') }}/proxy/dynamic"

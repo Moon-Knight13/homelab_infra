@@ -12,6 +12,7 @@ vault_init_key_threshold: 1
 
 # Auto-unseal — file-based, root-only on host
 vault_unseal_keys_file: "/root/.vault-unseal-keys"
+vault_root_token_file: "/root/.vault-root-token"
 vault_auto_unseal_script: "/usr/local/sbin/vault-auto-unseal.sh"
 
 # Backup
@@ -28,6 +29,7 @@ vault_kv_mount_point: "secret"
 # AppRole
 vault_approle_role_name: "ansible-deploy"
 vault_policy_name: "ansible-deploy"
+vault_approle_sops_file: "{{ playbook_dir }}/../inventory/group_vars/server.sops.yml"
 
 # Coolify deployment
 vault_coolify_project_name: "vault"

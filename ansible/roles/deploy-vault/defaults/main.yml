@@ -1,4 +1,6 @@
 ---
+vault_enabled: false
+
 vault_version: "1.18"
 vault_port: 8200
 vault_ui_enabled: true

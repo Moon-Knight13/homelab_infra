@@ -1,0 +1,31 @@
+# Ansible-managed Traefik dynamic config for T3 Code server.
+# Routes t3.home.lab through Traefik with TLS and WebSocket support.
+http:
+  routers:
+    t3-code-http:
+      entryPoints:
+        - http
+      rule: "Host(`t3.{{ coolify_tls_domain }}`)"
+      middlewares:
+        - redirect-to-https
+      service: t3-code
+
+    t3-code-https:
+      entryPoints:
+        - https
+      rule: "Host(`t3.{{ coolify_tls_domain }}`)"
+      service: t3-code
+      tls: {}
+
+    t3-code-ws:
+      entryPoints:
+        - https
+      rule: "Host(`t3.{{ coolify_tls_domain }}`) && PathPrefix(`/ws`)"
+      service: t3-code
+      tls: {}
+
+  services:
+    t3-code:
+      loadBalancer:
+        servers:
+          - url: "http://t3-code:3773"

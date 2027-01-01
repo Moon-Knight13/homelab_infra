@@ -1,0 +1,156 @@
+---
+# Deploy T3 Code server as a Coolify application via Git deploy.
+#
+# Creates a Docker Compose application from containers/t3-code/ in the
+# homelab_infra public repo. Coolify builds the image on each deploy.
+# Idempotent: skips creation if application with matching name exists.
+#
+# Requires: coolify_api_token or vault_coolify_api_token, coolify_t3_code_enabled.
+
+- name: List existing applications
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ coolify_port_http }}/api/v1/applications"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ coolify_api_token | default(vault_coolify_api_token) }}"
+    return_content: true
+    status_code: 200
+  register: _t3_apps
+  no_log: true
+
+- name: Check if T3 Code application exists
+  ansible.builtin.set_fact:
+    _t3_app_exists: >-
+      {{ _t3_apps.json
+         | selectattr('name', 'equalto', coolify_t3_code_service_name)
+         | list | length > 0 }}
+    _t3_app_uuid: >-
+      {{ (_t3_apps.json
+          | selectattr('name', 'equalto', coolify_t3_code_service_name)
+          | map(attribute='uuid') | list | first | default(''))
+      }}
+
+- name: Get localhost server UUID
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ coolify_port_http }}/api/v1/servers"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ coolify_api_token | default(vault_coolify_api_token) }}"
+    return_content: true
+    status_code: 200
+  register: _t3_servers
+  no_log: true
+  when: not _t3_app_exists
+
+- name: Set server UUID
+  ansible.builtin.set_fact:
+    _t3_server_uuid: >-
+      {{ _t3_servers.json
+         | selectattr('settings.is_reachable', 'equalto', true)
+         | map(attribute='uuid') | first }}
+  when: not _t3_app_exists
+
+- name: Create T3 Code application from public Git repo
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ coolify_port_http }}/api/v1/applications/public"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ coolify_api_token | default(vault_coolify_api_token) }}"
+      Content-Type: "application/json"
+    body_format: json
+    body:
+      name: "{{ coolify_t3_code_service_name }}"
+      description: "T3 Code orchestration server - containerized deployment"
+      server_uuid: "{{ _t3_server_uuid }}"
+      project_uuid: "{{ coolify_t3_code_project_uuid }}"
+      environment_name: "{{ coolify_t3_code_environment | default('production') }}"
+      git_repository: "{{ coolify_t3_code_git_repo }}"
+      git_branch: "{{ coolify_t3_code_git_branch }}"
+      build_pack: "dockercompose"
+      base_directory: "{{ coolify_t3_code_build_path }}"
+      docker_compose_location: "{{ coolify_t3_code_compose_file }}"
+      instant_deploy: false
+    status_code: [200, 201]
+    return_content: true
+  register: _t3_create
+  when: not _t3_app_exists
+  changed_when: true
+
+- name: Record application UUID
+  ansible.builtin.set_fact:
+    _t3_app_uuid: "{{ _t3_create.json.uuid }}"
+  when:
+    - not _t3_app_exists
+    - _t3_create is defined
+    - _t3_create.json.uuid is defined
+
+- name: Build T3 Code environment variables list
+  ansible.builtin.set_fact:
+    _t3_env_vars: >-
+      {{ coolify_t3_code_env_vars +
+         [{'key': 'T3_CHANNEL', 'value': coolify_t3_code_channel}] +
+         ([{'key': 'T3_HOSTNAME', 'value': coolify_t3_code_hostname}]
+          if coolify_t3_code_hostname | length > 0 else []) }}
+
+- name: Configure T3 Code environment variables
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ coolify_port_http }}/api/v1/applications/{{ _t3_app_uuid }}/envs"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ coolify_api_token | default(vault_coolify_api_token) }}"
+      Content-Type: "application/json"
+    body_format: json
+    body:
+      key: "{{ item.key }}"
+      value: "{{ item.value }}"
+    status_code: [200, 201]
+  loop: "{{ _t3_env_vars }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+  when: _t3_app_uuid | length > 0
+
+- name: Configure T3 Code port mapping and resource limits
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ coolify_port_http }}/api/v1/applications/{{ _t3_app_uuid }}"
+    method: PATCH
+    headers:
+      Authorization: "Bearer {{ coolify_api_token | default(vault_coolify_api_token) }}"
+      Content-Type: "application/json"
+    body_format: json
+    body:
+      ports_mappings: "{{ coolify_t3_code_port }}:3773"
+      limits_memory: "{{ coolify_t3_code_memory_limit }}"
+      limits_cpus: "{{ coolify_t3_code_cpu_limit }}"
+    status_code: [200, 201]
+  when: _t3_app_uuid | length > 0
+
+- name: Deploy T3 Code application
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ coolify_port_http }}/api/v1/applications/{{ _t3_app_uuid }}/start"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ coolify_api_token | default(vault_coolify_api_token) }}"
+    status_code: [200, 201]
+    return_content: true
+  register: _t3_deploy
+  when: _t3_app_uuid | length > 0
+  changed_when: true
+
+- name: Deploy Traefik TLS route for T3 Code
+  ansible.builtin.template:
+    src: t3-code-router.yml.j2
+    dest: "{{ coolify_data_dir }}/proxy/dynamic/t3-code-router.yml"
+    mode: "0644"
+  when: coolify_tls_enabled
+
+- name: Show T3 Code deployment result
+  ansible.builtin.debug:
+    msg:
+      - "T3 Code: {{ 'created and deploying' if not _t3_app_exists else 'already exists' }}"
+      - "UUID: {{ _t3_app_uuid }}"
+      - "Channel: {{ coolify_t3_code_channel }}"
+      - "Hostname: {{ coolify_t3_code_hostname | default('(container default)') }}"
+      - "Git: {{ coolify_t3_code_git_repo }} @ {{ coolify_t3_code_git_branch }}"
+      - "Build path: {{ coolify_t3_code_build_path }}"
+      - "Pair at: https://t3.{{ coolify_tls_domain }} (TLS) or http://{{ ansible_host }}:{{ coolify_t3_code_port }}"

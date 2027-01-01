@@ -40,6 +40,32 @@ coolify_tls_cert_dir: "{{ coolify_data_dir }}/proxy/dynamic"
 # Set to [ansible_host] or explicit IPs in inventory.
 coolify_tls_ip_sans: []
 
+# --- T3 Code server (containerized orchestration via Git deploy) ---
+coolify_t3_code_enabled: false
+coolify_t3_code_service_name: "t3-code"
+coolify_t3_code_git_repo: "https://github.com/Moon-Knight13/homelab_infra.git"
+coolify_t3_code_git_branch: "main"
+coolify_t3_code_build_path: "/containers/t3-code"
+coolify_t3_code_compose_file: "/docker-compose.yml"
+coolify_t3_code_port: 3773
+coolify_t3_code_hostname: ""
+coolify_t3_code_channel: "nightly"
+coolify_t3_code_memory_limit: "8G"
+coolify_t3_code_cpu_limit: "4.0"
+coolify_t3_code_project_uuid: ""
+coolify_t3_code_environment: "production"
+coolify_t3_code_env_vars:
+  - key: T3CODE_HOST
+    value: "0.0.0.0"
+  - key: T3CODE_PORT
+    value: "3773"
+  - key: WORKSPACE_PATH
+    value: "/data/t3-code/workspace"
+  - key: T3_MEMORY_LIMIT
+    value: "8G"
+  - key: T3_CPU_LIMIT
+    value: "4.0"
+
 # --- Instance backup ---
 coolify_backup_enabled: true
 coolify_backup_dir: "/data/coolify-backups"

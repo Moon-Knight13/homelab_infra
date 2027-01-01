@@ -1,0 +1,59 @@
+# T3 Code Server — Docker Compose for Coolify Git deploy or standalone.
+#
+# Coolify: point Git deploy at this repo, build path "containers/t3-code".
+# Standalone: cp env.example .env, fill values, docker compose up -d.
+#
+# First run: watch logs for pairing URL, complete auth in browser.
+# State persists across restarts via named volumes.
+
+services:
+  t3-code:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        T3_CHANNEL: "${T3_CHANNEL:-nightly}"
+    container_name: t3-code
+    hostname: "${T3_HOSTNAME:-t3-code}"
+    restart: unless-stopped
+    ports:
+      - "${T3_PUBLISH_PORT:-3773}:3773"
+    environment:
+      - T3CODE_HOST=0.0.0.0
+      - T3CODE_PORT=3773
+      - GH_TOKEN=${GH_TOKEN:-}
+    volumes:
+      # Persistent T3 state (threads, settings, signing keys)
+      - t3-data:/home/t3code/.t3
+
+      # Workspace: clone repos here, agents read/write them
+      - ${WORKSPACE_PATH:-t3-workspace}:/home/t3code/Documents
+
+      # Secrets — operator adds these in Coolify UI or .env file.
+      # Uncomment and set paths. All mounted read-only.
+      # - /data/t3-code/ssh:/home/t3code/.ssh-mount:ro
+      # - /data/t3-code/age:/home/t3code/.age-mount:ro
+      # - /data/t3-code/gh:/home/t3code/.gh-mount:ro
+    deploy:
+      resources:
+        limits:
+          memory: ${T3_MEMORY_LIMIT:-8G}
+          cpus: "${T3_CPU_LIMIT:-4.0}"
+        reservations:
+          memory: 2G
+    # Host network alternative — uncomment for direct LAN access.
+    # MCP servers can reach spokes without port mapping.
+    # Remove 'ports' section when using host network.
+    # network_mode: host
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3773/.well-known/t3/environment"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+
+volumes:
+  t3-data:
+    name: t3-code-data
+  t3-workspace:
+    name: t3-code-workspace

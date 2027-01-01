@@ -31,6 +31,14 @@
   tags: [backup]
   when: coolify_backup_enabled
 
+- name: Deploy T3 Code orchestration server
+  ansible.builtin.include_tasks:
+    file: t3-code.yml
+    apply:
+      tags: [t3-code]
+  tags: [t3-code]
+  when: coolify_t3_code_enabled
+
 - name: Verify Coolify
   ansible.builtin.import_tasks: verify.yml
   tags: [verify]

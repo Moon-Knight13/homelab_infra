@@ -203,6 +203,39 @@ Ansible playbook (post-deploy)
 Every service role must include a verify task file that asserts the service is in
 its expected final state.
 
+### 8. Terraform credentials flow through Ansible, not manual export
+
+**Decision:** Ansible decrypts SOPS at runtime and injects Terraform credentials
+as environment variables. No manual `sops -d` or `export` wrapper scripts.
+
+**How it works:**
+
+1. Ansible playbook `pre_tasks` loads SOPS-encrypted vars with
+   `community.sops.load_vars` (see `ansible/playbooks/coolify.yml`)
+2. Decrypted values (e.g., the Coolify API token) feed Terraform via
+   `TF_VAR_coolify_token` in the Ansible task environment
+3. Ansible calls `terraform plan`/`terraform apply` with those env vars set
+4. No secrets touch disk in plaintext; no wrapper scripts needed
+
+**Reference pattern** (`ansible/playbooks/coolify.yml` pre_tasks):
+
+```yaml
+pre_tasks:
+  - name: Load SOPS-encrypted secrets
+    community.sops.load_vars:
+      file: "{{ playbook_dir }}/../../ansible/inventory/group_vars/server.sops.yml"
+    no_log: true
+    tags: [always]
+```
+
+**Rules:**
+
+- Never create manual wrapper scripts that run `sops -d` and export credentials
+- Never document bare `export COOLIFY_TOKEN=...` as a setup step
+- All Terraform credentials originate from SOPS, decrypted by Ansible at runtime
+- If a new credential is needed, add it to the SOPS file and load it in the
+  playbook pre_tasks — do not add a separate decryption step
+
 ## Adding a New Coolify Service
 
 Step-by-step checklist. Each step references the decision it implements.

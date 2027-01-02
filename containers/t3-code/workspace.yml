@@ -21,7 +21,7 @@ repos:
     project: true
 
   - name: homelab_planning # leak-scan:allow
-    url: https://github.com/Moon-Knight13/homelab_planning.git
+    url: https://github.com/Moon-Knight13/homelab_planning.git # leak-scan:allow
     project: true
 
   # Projects

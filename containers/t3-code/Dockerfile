@@ -114,6 +114,7 @@ RUN pipx install uv && \
 EXPOSE 3773
 
 # Switch back to root for entrypoint (it drops to t3code via gosu)
+# nosemgrep: dockerfile.security.last-user-is-root.last-user-is-root -- gosu drops to t3code at runtime
 USER root
 COPY --chown=t3code:t3code settings-seed.json /home/t3code/settings-seed.json
 COPY --chown=t3code:t3code workspace.yml /home/t3code/workspace.yml

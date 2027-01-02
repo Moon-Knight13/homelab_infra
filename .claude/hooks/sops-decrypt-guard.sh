@@ -115,15 +115,15 @@ def check_segment(words):
         if not args:
             return None
         for a in args:
-            if a in SOPS_SAFE:
-                return None
-        for a in args:
             if a == "--decrypt":
                 return "sops"
             if a in ("decrypt", "exec-env", "exec-file", "edit"):
                 return "sops"
             if a.startswith("-") and not a.startswith("--") and "d" in a:
                 return "sops"
+        for a in args:
+            if a in SOPS_SAFE:
+                return None
         non_flags = [a for a in args if not a.startswith("-")]
         if non_flags:
             return "sops"

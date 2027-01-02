@@ -59,7 +59,7 @@ TEXT_CMDS = frozenset({
 })
 
 SOPS_SAFE = frozenset({
-    "--set", "-e", "--encrypt", "encrypt", "--version",
+    "--set", "set", "-e", "--encrypt", "encrypt", "--version",
     "filestatus", "updatekeys", "groups", "publish", "keys",
     "--input-type", "--output-type",
 })

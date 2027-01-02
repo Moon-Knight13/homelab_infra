@@ -1,5 +1,5 @@
 ---
-# vault-migrate.yml — One-shot SOPS-to-Vault migration
+# vault-migrate.yml — Idempotent SOPS-to-Vault migration
 #
 # Targets server group hosts with vault_enabled. Runs FROM the Ansible
 # controller (frame) where the SOPS age key lives. Vault API calls
@@ -10,11 +10,9 @@
 #   ansible-playbook -i <inventory> ansible/playbooks/vault-migrate.yml \
 #     -e vault_root_token=hvs.xxxxx
 #
-# WARNING: This playbook is a ONE-SHOT migration, not a safe re-run.
-# KV writes overwrite Vault values with SOPS values unconditionally.
-# If credentials have been rotated directly in Vault since the initial
-# migration, re-running this playbook will RESTORE STALE secrets from
-# SOPS files and silently undo the rotation.
+# Safe to re-run: each KV path is read first. If the path already
+# exists in Vault the write is skipped, preserving any credentials
+# that were rotated directly in Vault since the initial migration.
 # Policy creates and KV engine enables are idempotent. Token create is
 # additive (old periodic tokens expire naturally).
 
@@ -110,7 +108,20 @@
       delegate_to: localhost
       become: false
 
-    # ── 4. Write secrets to Vault KV paths ──────────────────────────
+    # ── 4. Write secrets to Vault KV paths (skip if already present) ─
+
+    - name: Check if coolify/admin exists in Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200, 404]
+      register: _check_coolify_admin
+      no_log: true
+      delegate_to: localhost
+      become: false
+
     - name: Write coolify/admin secrets
       ansible.builtin.uri:
         url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
@@ -123,6 +134,19 @@
             email: "{{ server_secrets.vault_coolify_admin_email }}"
             password: "{{ server_secrets.vault_coolify_admin_pass }}"
         status_code: [200]
+      when: _check_coolify_admin.status == 404
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Check if coolify/api exists in Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/api"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200, 404]
+      register: _check_coolify_api
       no_log: true
       delegate_to: localhost
       become: false
@@ -139,6 +163,19 @@
             token: "{{ server_secrets.vault_coolify_api_token }}"
             app_key: "{{ server_secrets.coolify_app_key }}"
         status_code: [200]
+      when: _check_coolify_api.status == 404
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Check if samba/peanut/deploy exists in Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/deploy"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200, 404]
+      register: _check_samba_deploy
       no_log: true
       delegate_to: localhost
       become: false
@@ -154,6 +191,19 @@
           data:
             password: "{{ peanut_secrets.peanut_samba_deploy }}"
         status_code: [200]
+      when: _check_samba_deploy.status == 404
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Check if samba/peanut/chris exists in Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/chris"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200, 404]
+      register: _check_samba_chris
       no_log: true
       delegate_to: localhost
       become: false
@@ -169,6 +219,19 @@
           data:
             password: "{{ peanut_secrets.peanut_samba_chris }}"
         status_code: [200]
+      when: _check_samba_chris.status == 404
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Check if samba/peanut/riku exists in Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/riku"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200, 404]
+      register: _check_samba_riku
       no_log: true
       delegate_to: localhost
       become: false
@@ -184,6 +247,7 @@
           data:
             password: "{{ peanut_secrets.peanut_samba_riku }}"
         status_code: [200]
+      when: _check_samba_riku.status == 404
       no_log: true
       delegate_to: localhost
       become: false
@@ -255,7 +319,7 @@
       become: true
       no_log: true
 
-    # ── 8. Verify round-trip ────────────────────────────────────────
+    # ── 8. Verify ───────────────────────────────────────────────────
     - name: Read back coolify/admin from Vault
       ansible.builtin.uri:
         url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
@@ -316,24 +380,73 @@
       delegate_to: localhost
       become: false
 
-    - name: Assert round-trip integrity
+    - name: Assert coolify/admin round-trip
       ansible.builtin.assert:
         that:
           - _verify_coolify_admin.json.data.data.email == server_secrets.vault_coolify_admin_email
           - _verify_coolify_admin.json.data.data.password == server_secrets.vault_coolify_admin_pass
-          - _verify_coolify_api.json.data.data.token == server_secrets.vault_coolify_api_token
-          - _verify_coolify_api.json.data.data.app_key == server_secrets.coolify_app_key
-          - _verify_samba_deploy.json.data.data.password == peanut_secrets.peanut_samba_deploy
-          - _verify_samba_chris.json.data.data.password == peanut_secrets.peanut_samba_chris
-          - _verify_samba_riku.json.data.data.password == peanut_secrets.peanut_samba_riku
-        fail_msg: "Round-trip verification FAILED — Vault values do not match SOPS originals"
-        success_msg: "Round-trip verification PASSED — all 7 values match"
+        fail_msg: "Round-trip verification FAILED for coolify/admin"
+        success_msg: "coolify/admin — written and verified"
+      when: _check_coolify_admin.status == 404
       no_log: true
 
-    - name: Migration complete
+    - name: Assert coolify/api round-trip
+      ansible.builtin.assert:
+        that:
+          - _verify_coolify_api.json.data.data.token == server_secrets.vault_coolify_api_token
+          - _verify_coolify_api.json.data.data.app_key == server_secrets.coolify_app_key
+        fail_msg: "Round-trip verification FAILED for coolify/api"
+        success_msg: "coolify/api — written and verified"
+      when: _check_coolify_api.status == 404
+      no_log: true
+
+    - name: Assert samba/peanut/deploy round-trip
+      ansible.builtin.assert:
+        that:
+          - _verify_samba_deploy.json.data.data.password == peanut_secrets.peanut_samba_deploy
+        fail_msg: "Round-trip verification FAILED for samba/peanut/deploy"
+        success_msg: "samba/peanut/deploy — written and verified"
+      when: _check_samba_deploy.status == 404
+      no_log: true
+
+    - name: Assert samba/peanut/chris round-trip
+      ansible.builtin.assert:
+        that:
+          - _verify_samba_chris.json.data.data.password == peanut_secrets.peanut_samba_chris
+        fail_msg: "Round-trip verification FAILED for samba/peanut/chris"
+        success_msg: "samba/peanut/chris — written and verified"
+      when: _check_samba_chris.status == 404
+      no_log: true
+
+    - name: Assert samba/peanut/riku round-trip
+      ansible.builtin.assert:
+        that:
+          - _verify_samba_riku.json.data.data.password == peanut_secrets.peanut_samba_riku
+        fail_msg: "Round-trip verification FAILED for samba/peanut/riku"
+        success_msg: "samba/peanut/riku — written and verified"
+      when: _check_samba_riku.status == 404
+      no_log: true
+
+    - name: Migration summary
       ansible.builtin.debug:
         msg: >-
           SOPS-to-Vault migration complete.
-          Secrets written to 5 KV paths under {{ vault_kv_mount }}/homelab/.
+          Written: {{ _written | default('(none — all paths already existed)') }}.
+          Skipped (already in Vault): {{ _skipped | default('(none — all paths were new)') }}.
           Policy '{{ vault_policy_name }}' created.
           Periodic token written to {{ vault_ansible_token_file }}.
+      vars:
+        _written: >-
+          {{ ((['homelab/coolify/admin'] if _check_coolify_admin.status == 404 else [])
+            + (['homelab/coolify/api'] if _check_coolify_api.status == 404 else [])
+            + (['homelab/samba/peanut/deploy'] if _check_samba_deploy.status == 404 else [])
+            + (['homelab/samba/peanut/chris'] if _check_samba_chris.status == 404 else [])
+            + (['homelab/samba/peanut/riku'] if _check_samba_riku.status == 404 else []))
+            | join(', ') }}
+        _skipped: >-
+          {{ ((['homelab/coolify/admin'] if _check_coolify_admin.status == 200 else [])
+            + (['homelab/coolify/api'] if _check_coolify_api.status == 200 else [])
+            + (['homelab/samba/peanut/deploy'] if _check_samba_deploy.status == 200 else [])
+            + (['homelab/samba/peanut/chris'] if _check_samba_chris.status == 200 else [])
+            + (['homelab/samba/peanut/riku'] if _check_samba_riku.status == 200 else []))
+            | join(', ') }}

@@ -6,6 +6,9 @@
 vault_secret_source: vault
 
 # Vault connection defaults for secret lookups (used when vault_secret_source == vault).
-vault_lookup_addr: "http://127.0.0.1:8200"
+vault_lookup_addr: "https://vault.{{ coolify_tls_domain | default('home.lab') }}"
 vault_lookup_token_file: "/etc/vault/ansible-token"
+vault_lookup_token: >-
+  {{ lookup('env', 'VAULT_TOKEN')
+     | default(lookup('file', vault_lookup_token_file, errors='ignore'), true) }}
 vault_lookup_mount_point: "secret"

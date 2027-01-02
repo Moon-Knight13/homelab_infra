@@ -10,8 +10,12 @@
 #   ansible-playbook -i <inventory> ansible/playbooks/vault-migrate.yml \
 #     -e vault_root_token=hvs.xxxxx
 #
-# Idempotent: KV writes are upserts, policy creates are idempotent,
-# token create is safe to re-run (old periodic tokens expire naturally).
+# NOT safe to re-run after credentials have been rotated in Vault.
+# KV writes unconditionally overwrite existing values with SOPS values,
+# so a re-run would restore stale pre-rotation secrets. Policy creates
+# and token creates are idempotent, but treat this playbook as one-shot
+# for the initial migration. If you must re-run, verify that SOPS files
+# contain the current (post-rotation) values first.
 
 - name: Migrate SOPS secrets to HashiCorp Vault
   hosts: server

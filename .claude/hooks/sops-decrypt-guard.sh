@@ -1,98 +1,184 @@
 #!/usr/bin/env bash
 # sops-decrypt-guard.sh — PreToolUse Bash guard.
+# Deployed to ~/.claude/hooks/ by deploy-hq.sh for fleet-wide coverage.
 #
-# Blocks threads from decrypting secrets via SOPS. Secrets are opaque to
-# threads; only the operator may decrypt. Also blocks ansible-vault view/decrypt.
+# Blocks sops decrypt, ansible-vault view/decrypt, SOPS_AGE_KEY= inline.
+# See .claude/hooks/sops-decrypt-guard.sh for full documentation.
 #
-# Blocked:
-#   sops -d / -di / --decrypt / decrypt (subcommand) / exec-env / exec-file
-#   Full path (/usr/bin/sops), wrappers (sudo, env, command) — all caught
-#   SOPS_AGE_KEY= not in text-search context     (inline key exposure)
-#   ansible-vault view / decrypt                 (vault plaintext access)
-#
-# Allowed:
-#   sops --set          (encrypt/write — produces ciphertext)
-#   sops -e / --encrypt (encrypt)
-#   sops filestatus     (metadata only)
-#   sops --version      (safe)
-#   ansible-vault encrypt_string (produces ciphertext)
-#   Quoted text: grep 'sops -d', echo "ansible-vault decrypt", git -m "..."
-#
-# Exit protocol:
-#   0 + deny JSON  = blocked
-#   0 + no output  = no opinion (allow)
-#   2              = block (error / fail-closed)
+# Exit protocol: 0 + deny JSON = blocked, 0 + no output = allow, 2 = fail-closed.
 set -euo pipefail
 trap 'echo "sops-decrypt-guard: internal error — blocking (fail closed)" >&2; exit 2' ERR
 
-input="$(cat)"
-[[ -z "$input" ]] && exit 2
+# Double-fire prevention: if project registers this hook, skip user-level copy.
+HOOK_NAME="sops-decrypt-guard.sh"
+if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]]; then
+    _proj_settings="$CLAUDE_PROJECT_DIR/.claude/settings.json"
+    if [[ -f "$_proj_settings" ]] && grep -q "$HOOK_NAME" "$_proj_settings" 2>/dev/null; then
+        exit 0
+    fi
+fi
 
-cmd="$(printf '%s' "$input" | python3 -I -c '
-import sys, json
-d = json.load(sys.stdin)
-if not isinstance(d, dict):
-    sys.exit(1)
-print(d.get("tool_input", {}).get("command", ""))
-' 2>/dev/null)" || exit 2
+_SOPS_INPUT="$(cat)"
+[[ -z "$_SOPS_INPUT" ]] && exit 2
 
-[[ -z "$cmd" ]] && exit 0
+export _SOPS_GUARD_INPUT="$_SOPS_INPUT"
 
-# Strip heredoc bodies to avoid matching on example/commit text
-cmd="$(printf '%s' "$cmd" | sed "/<<[[:space:]]*['\"]\\{0,1\\}EOF/,/^EOF/d")"
-[[ -z "$cmd" ]] && exit 0
+verdict="$(python3 -I <<'PYEOF'
+import os, json, shlex, re, sys
+
+raw = os.environ.get("_SOPS_GUARD_INPUT", "")
+try:
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        print("error"); sys.exit(0)
+    cmd = data.get("tool_input", {}).get("command", "")
+except Exception:
+    print("error"); sys.exit(0)
+
+if not cmd:
+    print("allow"); sys.exit(0)
+
+# Strip heredoc bodies
+cmd = re.sub(
+    r"<<-?\s*['\"]?(\w+)['\"]?.*?^\1",
+    "", cmd, flags=re.MULTILINE | re.DOTALL,
+)
+if not cmd.strip():
+    print("allow"); sys.exit(0)
+
+# Join backslash line continuations
+cmd = cmd.replace("\\\n", " ")
+
+TEXT_CMDS = frozenset({
+    "grep", "egrep", "fgrep", "rg", "ag",
+    "echo", "printf", "cat", "head", "tail", "less", "more",
+    "git", "sed", "awk", "perl",
+    "python", "python3", "ruby", "node",
+    "read", "test", "[", "[[", "true", "false",
+    "diff", "wc", "sort", "uniq", "tr", "cut", "tee",
+})
+
+SOPS_SAFE = frozenset({
+    "--set", "-e", "--encrypt", "encrypt", "--version",
+    "filestatus", "updatekeys", "groups", "publish", "keys",
+    "--input-type", "--output-type",
+})
+
+def get_words(segment):
+    segment = segment.strip()
+    if not segment:
+        return []
+    try:
+        return shlex.split(segment)
+    except ValueError:
+        return segment.split()
+
+def strip_wrappers(words):
+    i = 0
+    while i < len(words):
+        w = words[i].split("/")[-1]
+        if w in ("sudo", "env", "command", "nice", "nohup", "timeout", "strace"):
+            i += 1
+            while i < len(words) and words[i].startswith("-"):
+                i += 1
+            if w == "env":
+                while i < len(words) and "=" in words[i] and not words[i].startswith("-"):
+                    i += 1
+        else:
+            break
+    return words[i:]
+
+def check_segment(words):
+    words = strip_wrappers(words)
+    if not words:
+        return None
+    binary = words[0].split("/")[-1]
+
+    if binary in TEXT_CMDS:
+        return None
+
+    # Recurse into shell -c and eval
+    if binary in ("bash", "sh", "zsh", "dash") and len(words) > 2 and words[1] == "-c":
+        inner = " ".join(words[2:])
+        return check_command(inner)
+    if binary == "eval" and len(words) > 1:
+        inner = " ".join(words[1:])
+        return check_command(inner)
+
+    # SOPS_AGE_KEY= anywhere in the segment
+    for w in words:
+        if "SOPS_AGE_KEY=" in w:
+            return "age_key"
+
+    if binary == "sops":
+        args = words[1:]
+        if not args:
+            return None
+        for a in args:
+            if a in SOPS_SAFE:
+                return None
+        for a in args:
+            if a == "--decrypt":
+                return "sops"
+            if a in ("decrypt", "exec-env", "exec-file", "edit"):
+                return "sops"
+            if a.startswith("-") and not a.startswith("--") and "d" in a:
+                return "sops"
+        non_flags = [a for a in args if not a.startswith("-")]
+        if non_flags:
+            return "sops"
+        return None
+
+    if binary == "ansible-vault":
+        args = words[1:]
+        for a in args:
+            if a in ("view", "decrypt"):
+                return "vault"
+        return None
+
+    return None
+
+def check_command(cmd_str):
+    for seg in re.split(r"\s*(?:;|\|\||&&|\|)\s*", cmd_str):
+        words = get_words(seg)
+        if not words:
+            continue
+        result = check_segment(words)
+        if result:
+            return result
+    return None
+
+result = check_command(cmd)
+print(result if result else "allow")
+PYEOF
+)" || { echo "sops-decrypt-guard: python parse failed — blocking (fail closed)" >&2; exit 2; }
+
+unset _SOPS_GUARD_INPUT
+
+SOPS_MSG="SOPS decrypt operations are operator-only. Secrets are opaque to threads. For automated decryption in Ansible, use community.sops.load_vars in playbook pre_tasks — see ansible/playbooks/coolify.yml for the pattern. Never create manual sops -d wrapper scripts."
+VAULT_MSG="ansible-vault view/decrypt is operator-only. Secrets are opaque to threads. Use ansible-vault encrypt_string to produce ciphertext. For secrets in playbooks, use community.sops.load_vars in pre_tasks — see ansible/playbooks/coolify.yml for the pattern."
+AGE_MSG="SOPS decrypt operations are operator-only. Secrets are opaque to threads. Inline SOPS_AGE_KEY= exposes the private key. For automated decryption in Ansible, use community.sops.load_vars in playbook pre_tasks — see ansible/playbooks/coolify.yml for the pattern. Never create manual sops -d wrapper scripts."
 
 deny() {
     python3 -I -c '
 import json, sys
-reason = sys.argv[1]
-out = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}
+out = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": sys.argv[1]}}
 print(json.dumps(out))
 ' "$1"
     exit 0
 }
 
-# Strip quoted strings so text arguments (grep 'sops -d', echo "decrypt")
-# are not matched as actual commands.
-cmd_stripped="$(printf '%s' "$cmd" | sed "s/'[^']*'//g; s/\"[^\"]*\"//g")"
-
-# --- SOPS_AGE_KEY inline exposure ---
-# Block SOPS_AGE_KEY= unless it follows a text-search/display command
-if printf '%s' "$cmd_stripped" | grep -qE 'SOPS_AGE_KEY='; then
-    if ! printf '%s' "$cmd_stripped" | grep -qE '\b(grep|egrep|fgrep|echo|printf|git|sed|awk|cat|python[23]?|read|test|\[)\b.*SOPS_AGE_KEY='; then
-        deny "SOPS decrypt operations are operator-only. Secrets are opaque to threads. Inline SOPS_AGE_KEY= exposes the private key. For automated decryption in Ansible, use community.sops.load_vars in playbook pre_tasks — see ansible/playbooks/coolify.yml for the pattern. Never create manual sops -d wrapper scripts."
-    fi
-fi
-
-# --- sops decrypt operations ---
-# After quote stripping, \bsops\b matches the command whether invoked bare,
-# via full path (/usr/bin/sops), or through wrappers (sudo, env, command, etc.).
-# [^;|&]* scopes the flag check to the same command segment.
-if printf '%s' "$cmd_stripped" | grep -qE '\bsops\b'; then
-    SOPS_DENY="SOPS decrypt operations are operator-only. Secrets are opaque to threads. For automated decryption in Ansible, use community.sops.load_vars in playbook pre_tasks — see ansible/playbooks/coolify.yml for the pattern. Never create manual sops -d wrapper scripts."
-    # -d flag, possibly combined (-di, -id)
-    if printf '%s' "$cmd_stripped" | grep -qE '\bsops\b[^;|&]*\s-[a-z]*d'; then
-        deny "$SOPS_DENY"
-    fi
-    # --decrypt long flag
-    if printf '%s' "$cmd_stripped" | grep -qE '\bsops\b[^;|&]*\s--decrypt\b'; then
-        deny "$SOPS_DENY"
-    fi
-    # decrypt subcommand (sops v3.9+)
-    if printf '%s' "$cmd_stripped" | grep -qE '\bsops\b[^;|&]*\s+decrypt(\s|$)'; then
-        deny "$SOPS_DENY"
-    fi
-    # exec-env / exec-file
-    if printf '%s' "$cmd_stripped" | grep -qE '\bsops\b[^;|&]*\s+exec-(env|file)\b'; then
-        deny "$SOPS_DENY"
-    fi
-fi
-
-# --- ansible-vault view/decrypt ---
-if printf '%s' "$cmd_stripped" | grep -qE '\bansible-vault\b'; then
-    if printf '%s' "$cmd_stripped" | grep -qE '\bansible-vault\b[^;|&]*\s+(view|decrypt)\b'; then
-        deny "ansible-vault view/decrypt is operator-only. Secrets are opaque to threads. Use ansible-vault encrypt_string to produce ciphertext. For secrets in playbooks, use community.sops.load_vars in pre_tasks — see ansible/playbooks/coolify.yml for the pattern."
-    fi
-fi
-
-exit 0
+case "$verdict" in
+    allow)   exit 0 ;;
+    sops)    deny "$SOPS_MSG" ;;
+    vault)   deny "$VAULT_MSG" ;;
+    age_key) deny "$AGE_MSG" ;;
+    error)
+        echo "sops-decrypt-guard: input parse error — blocking (fail closed)" >&2
+        exit 2
+        ;;
+    *)
+        echo "sops-decrypt-guard: unexpected verdict '$verdict' — blocking (fail closed)" >&2
+        exit 2
+        ;;
+esac

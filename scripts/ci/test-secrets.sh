@@ -6,6 +6,10 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
+echo "=== SOPS decrypt guard hook tests (37) ==="
+bash "$REPO/scripts/tests/test-sops-decrypt-guard.sh"
+
+echo ""
 echo "=== SOPS wrapper tests (31) ==="
 bash "$REPO/scripts/tests/test-sops-homelab.sh"
 

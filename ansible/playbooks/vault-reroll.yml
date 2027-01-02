@@ -1,0 +1,549 @@
+---
+# vault-reroll.yml — Credential reroll with Vault as sole source of truth
+#
+# Generates new random credentials for all services, overwrites them
+# in Vault KV, applies them to each service, and verifies. After this
+# runs, SOPS files are deprecated — Vault is the authority.
+#
+# Required extra vars:
+#   vault_root_token      — Vault root or admin token (write access)
+#
+# Optional extra vars:
+#   discord_webhook_url   — Discord webhook URL for Gatus alerting
+#
+# Usage:
+#   ansible-playbook -i <inventories> ansible/playbooks/vault-reroll.yml \
+#     -e vault_root_token=hvs.xxxxx \
+#     -e discord_webhook_url='https://discord.com/api/webhooks/...'
+#
+# Dry run:
+#   ansible-playbook ... --check -e vault_root_token=test
+
+# ── Play 1: Generate credentials and write to Vault ─────────────────
+
+- name: Reroll credentials — generate and store in Vault
+  hosts: server
+  gather_facts: false
+
+  vars:
+    vault_kv_mount: "secret"
+
+  pre_tasks:
+    - name: Skip host if vault not enabled
+      ansible.builtin.meta: end_host
+      when: not (vault_enabled | default(false))
+
+    - name: Resolve Vault API address
+      ansible.builtin.set_fact:
+        _vault_api_addr: >-
+          {{ vault_addr | default('https://vault.'
+             + (coolify_tls_domain | default('home.lab'))) }}
+      tags: [always]
+
+  tasks:
+    - name: Fail if vault_root_token not provided
+      ansible.builtin.assert:
+        that:
+          - vault_root_token is defined
+          - vault_root_token | length > 0
+        fail_msg: "vault_root_token must be provided via --extra-vars"
+      no_log: true
+
+    - name: Check Vault health
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/sys/health"
+        method: GET
+        status_code: [200]
+      register: _vault_health
+      delegate_to: localhost
+      become: false
+
+    - name: Fail if Vault not healthy
+      ansible.builtin.assert:
+        that:
+          - _vault_health.json.initialized
+          - not _vault_health.json.sealed
+        fail_msg: "Vault is not initialized or is sealed"
+
+    # ── Read existing values to preserve non-password fields ─────────
+
+    - name: Read existing coolify/admin from Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200]
+      register: _existing_coolify_admin
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Read existing coolify/api from Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/api"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200]
+      register: _existing_coolify_api
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    # ── Generate new passwords ───────────────────────────────────────
+
+    - name: Generate new Coolify admin password
+      ansible.builtin.set_fact:
+        _new_coolify_admin_pass: >-
+          {{ lookup('ansible.builtin.password',
+             '/dev/null length=32 chars=ascii_letters,digits') }}
+      no_log: true
+
+    - name: Generate new Samba passwords
+      ansible.builtin.set_fact:
+        _new_samba_deploy: >-
+          {{ lookup('ansible.builtin.password',
+             '/dev/null length=32 chars=ascii_letters,digits') }}
+        _new_samba_chris: >-
+          {{ lookup('ansible.builtin.password',
+             '/dev/null length=32 chars=ascii_letters,digits') }}
+        _new_samba_riku: >-
+          {{ lookup('ansible.builtin.password',
+             '/dev/null length=32 chars=ascii_letters,digits') }}
+      no_log: true
+
+    - name: Generate new breakglass passwords
+      ansible.builtin.set_fact:
+        _new_bg_legion_root: >-
+          {{ lookup('ansible.builtin.password',
+             '/dev/null length=32 chars=ascii_letters,digits') }}
+        _new_bg_legion_deploy: >-
+          {{ lookup('ansible.builtin.password',
+             '/dev/null length=32 chars=ascii_letters,digits') }}
+        _new_bg_peanut_root: >-
+          {{ lookup('ansible.builtin.password',
+             '/dev/null length=32 chars=ascii_letters,digits') }}
+        _new_bg_peanut_deploy: >-
+          {{ lookup('ansible.builtin.password',
+             '/dev/null length=32 chars=ascii_letters,digits') }}
+      no_log: true
+
+    # ── Write new credentials to Vault (overwrite) ───────────────────
+
+    - name: Write new coolify/admin password to Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        body_format: json
+        body:
+          data:
+            email: "{{ _existing_coolify_admin.json.data.data.email }}"
+            password: "{{ _new_coolify_admin_pass }}"
+        status_code: [200]
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Write new samba/peanut/deploy password to Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/deploy"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        body_format: json
+        body:
+          data:
+            password: "{{ _new_samba_deploy }}"
+        status_code: [200]
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Write new samba/peanut/chris password to Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/chris"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        body_format: json
+        body:
+          data:
+            password: "{{ _new_samba_chris }}"
+        status_code: [200]
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Write new samba/peanut/riku password to Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/riku"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        body_format: json
+        body:
+          data:
+            password: "{{ _new_samba_riku }}"
+        status_code: [200]
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Write breakglass/legion credentials to Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/breakglass/legion"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        body_format: json
+        body:
+          data:
+            root_password: "{{ _new_bg_legion_root }}"
+            deploy_password: "{{ _new_bg_legion_deploy }}"
+        status_code: [200]
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Write breakglass/peanut credentials to Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/breakglass/peanut"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        body_format: json
+        body:
+          data:
+            root_password: "{{ _new_bg_peanut_root }}"
+            deploy_password: "{{ _new_bg_peanut_deploy }}"
+        status_code: [200]
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Write Discord webhook to Vault for Gatus alerting
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/gatus/alerting"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        body_format: json
+        body:
+          data:
+            discord_webhook_url: "{{ discord_webhook_url }}"
+        status_code: [200]
+      no_log: true
+      delegate_to: localhost
+      become: false
+      when: discord_webhook_url | default('') | length > 0
+
+    - name: Warn if Discord webhook not provided
+      ansible.builtin.debug:
+        msg: >-
+          discord_webhook_url not provided — Gatus will keep current alerting.
+          Pass -e discord_webhook_url='https://discord.com/...' to switch.
+      when: discord_webhook_url | default('') | length == 0
+
+    # ── Verify read-back ─────────────────────────────────────────────
+
+    - name: Verify coolify/admin read-back
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/admin"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200]
+      register: _verify_coolify_admin
+      no_log: true
+      delegate_to: localhost
+      become: false
+
+    - name: Assert coolify/admin password updated
+      ansible.builtin.assert:
+        that:
+          - _verify_coolify_admin.json.data.data.password == _new_coolify_admin_pass
+        fail_msg: "Coolify admin password NOT updated in Vault"
+        success_msg: "coolify/admin — password rerolled and verified"
+      no_log: true
+
+    - name: Verify samba passwords read-back
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/samba/peanut/{{ item.user }}"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200]
+      register: _verify_samba
+      no_log: true
+      delegate_to: localhost
+      become: false
+      loop:
+        - { user: deploy, expected: "{{ _new_samba_deploy }}" }
+        - { user: chris, expected: "{{ _new_samba_chris }}" }
+        - { user: riku, expected: "{{ _new_samba_riku }}" }
+      loop_control:
+        label: "samba/peanut/{{ item.user }}"
+
+    - name: Assert samba passwords updated
+      ansible.builtin.assert:
+        that:
+          - item.json.data.data.password == item.item.expected
+        fail_msg: "Samba password NOT updated for {{ item.item.user }}"
+        success_msg: "samba/peanut/{{ item.item.user }} — password rerolled and verified"
+      loop: "{{ _verify_samba.results }}"
+      loop_control:
+        label: "samba/peanut/{{ item.item.user }}"
+      no_log: true
+
+    - name: Verify breakglass read-back
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/breakglass/{{ item }}"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200]
+      register: _verify_breakglass
+      no_log: true
+      delegate_to: localhost
+      become: false
+      loop:
+        - legion
+        - peanut
+
+    - name: Reroll summary — Vault writes
+      ansible.builtin.debug:
+        msg:
+          - "Credential reroll — Vault writes complete"
+          - "Rerolled: coolify/admin, samba/peanut/{deploy,chris,riku}"
+          - "Rerolled: breakglass/{legion,peanut}"
+          - "Discord webhook: {{ 'written to gatus/alerting'
+              if (discord_webhook_url | default('')) | length > 0
+              else 'skipped (not provided)' }}"
+
+# ── Play 2: Apply Coolify credentials ───────────────────────────────
+
+- name: Apply new Coolify credentials
+  hosts: server
+  become: true
+  gather_facts: false
+
+  vars:
+    coolify_api_token_name: "ansible-deploy"
+    vault_kv_mount: "secret"
+
+  pre_tasks:
+    - name: Skip if Coolify not enabled
+      ansible.builtin.meta: end_host
+      when: not (coolify_enabled | default(false))
+
+    - name: Resolve Vault API address
+      ansible.builtin.set_fact:
+        _vault_api_addr: >-
+          {{ vault_addr | default('https://vault.'
+             + (coolify_tls_domain | default('home.lab'))) }}
+
+  tasks:
+    - name: Read new admin password from Vault
+      ansible.builtin.set_fact:
+        _coolify_new_pass: >-
+          {{ lookup('community.hashi_vault.vault_kv2_get',
+             'homelab/coolify/admin',
+             url=vault_lookup_addr,
+             token=vault_lookup_token,
+             engine_mount_point=vault_lookup_mount_point)['secret']['password'] }}
+      no_log: true
+
+    - name: Update Coolify admin password via artisan
+      ansible.builtin.shell:
+        cmd: >-
+          docker exec coolify php artisan tinker --execute="
+          use App\Models\User;
+          use Illuminate\Support\Facades\Hash;
+          \$user = User::find(0);
+          \$user->password = Hash::make('{{ _coolify_new_pass }}');
+          \$user->save();
+          echo 'PASS_UPDATED';
+          "
+      register: _coolify_pass_result
+      changed_when: "'PASS_UPDATED' in _coolify_pass_result.stdout"
+      no_log: true
+
+    - name: Delete existing Coolify API tokens
+      ansible.builtin.shell:
+        cmd: >-
+          docker exec coolify php artisan tinker --execute="
+          \$user = App\Models\User::find(0);
+          \$deleted = \$user->tokens()->where('name', '{{ coolify_api_token_name }}')->delete();
+          echo 'TOKENS_DELETED:' . \$deleted;
+          "
+      register: _token_delete
+      changed_when: "'TOKENS_DELETED' in _token_delete.stdout"
+      no_log: true
+
+    - name: Create new Coolify API token
+      ansible.builtin.shell:
+        cmd: >-
+          docker exec coolify php artisan tinker --execute="
+          \$user = App\Models\User::find(0);
+          \$token = \$user->createToken('{{ coolify_api_token_name }}', ['*'], null, 0);
+          echo 'TOKEN=' . \$token->plainTextToken;
+          "
+      register: _token_create
+      changed_when: "'TOKEN=' in _token_create.stdout"
+      no_log: true
+
+    - name: Extract new API token
+      ansible.builtin.set_fact:
+        _new_api_token: >-
+          {{ _token_create.stdout | regex_search('TOKEN=(.+)', '\1') | first }}
+      when: "'TOKEN=' in (_token_create.stdout | default(''))"
+      no_log: true
+
+    - name: Read existing app_key from Vault
+      ansible.builtin.set_fact:
+        _existing_app_key: >-
+          {{ lookup('community.hashi_vault.vault_kv2_get',
+             'homelab/coolify/api',
+             url=vault_lookup_addr,
+             token=vault_lookup_token,
+             engine_mount_point=vault_lookup_mount_point)['secret']['app_key'] }}
+      no_log: true
+
+    - name: Write new API token to Vault (preserve app_key)
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/coolify/api"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        body_format: json
+        body:
+          data:
+            token: "{{ _new_api_token }}"
+            app_key: "{{ _existing_app_key }}"
+        status_code: [200]
+      no_log: true
+      delegate_to: localhost
+      become: false
+      when: _new_api_token is defined
+
+    - name: Verify Coolify API with new token
+      ansible.builtin.uri:
+        url: "http://localhost:{{ coolify_port_http | default(8000) }}/api/v1/servers"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ _new_api_token }}"
+        return_content: true
+        status_code: 200
+      register: _api_verify
+      no_log: true
+      when: _new_api_token is defined
+
+    - name: Assert Coolify API responds
+      ansible.builtin.assert:
+        that:
+          - _api_verify.json | length > 0
+        fail_msg: "Coolify API did not respond with new token"
+        success_msg: "Coolify API verified — {{ _api_verify.json | length }} server(s)"
+      when: _new_api_token is defined
+
+# ── Play 3: Apply Samba passwords ───────────────────────────────────
+
+- name: Apply new Samba passwords
+  hosts: nas
+  become: true
+  gather_facts: false
+
+  vars:
+    _reroll_samba_users:
+      - deploy
+      - chris
+      - riku
+
+  tasks:
+    - name: Set Samba password for managed users
+      ansible.builtin.shell:
+        cmd: |
+          (echo "{{ _samba_pass }}"; echo "{{ _samba_pass }}") | smbpasswd -a -s {{ item }}
+      vars:
+        _samba_pass: >-
+          {{ lookup('community.hashi_vault.vault_kv2_get',
+             'homelab/samba/' ~ inventory_hostname ~ '/' ~ item,
+             url=vault_lookup_addr,
+             token=vault_lookup_token,
+             engine_mount_point=vault_lookup_mount_point)['secret']['password'] }}
+      loop: "{{ _reroll_samba_users }}"
+      no_log: true
+      changed_when: true
+
+# ── Play 4: Apply breakglass passwords ──────────────────────────────
+
+- name: Apply breakglass passwords from Vault
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Apply breakglass credentials
+      ansible.builtin.include_role:
+        name: debian-base
+        tasks_from: breakglass.yml
+      tags: [breakglass]
+
+# ── Play 5: Reconfigure Gatus with Discord alerting ─────────────────
+
+- name: Reconfigure Gatus with Discord alerting
+  hosts: all
+  become: true
+
+  roles:
+    - gatus
+
+# ── Play 6: Final verification ──────────────────────────────────────
+
+- name: Verify all services after credential reroll
+  hosts: server
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Verify Coolify API responds
+      ansible.builtin.uri:
+        url: "http://localhost:{{ coolify_port_http | default(8000) }}/api/v1/servers"
+        method: GET
+        headers:
+          Authorization: >-
+            Bearer {{ lookup('community.hashi_vault.vault_kv2_get',
+               'homelab/coolify/api',
+               url=vault_lookup_addr,
+               token=vault_lookup_token,
+               engine_mount_point=vault_lookup_mount_point)['secret']['token'] }}
+        return_content: true
+        status_code: 200
+      no_log: true
+      when: coolify_enabled | default(false)
+
+    - name: Verify Gatus responds
+      ansible.builtin.uri:
+        url: "http://localhost:{{ gatus_port | default(8080) }}"
+        method: GET
+        status_code: [200]
+      register: _gatus_health
+      failed_when: false
+
+    - name: Report Gatus status
+      ansible.builtin.debug:
+        msg: >-
+          Gatus: {{ 'OK' if _gatus_health.status | default(0) == 200
+                     else 'FAILED (' ~ (_gatus_health.status | default('unreachable')) ~ ')' }}
+
+    - name: Reroll complete
+      ansible.builtin.debug:
+        msg:
+          - "Credential reroll complete — Vault is sole source of truth"
+          - "SOPS files are now deprecated (credentials there are stale)"
+          - "Breakglass credentials read from Vault"
+          - "Gatus alerting: {{ 'switched to Discord'
+              if (discord_webhook_url | default('')) | length > 0
+              else 'unchanged (no Discord webhook provided)' }}"

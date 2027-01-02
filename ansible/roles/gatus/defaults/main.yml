@@ -24,6 +24,7 @@ gatus_endpoints: []
 
 # Alerting — operator provides credentials in overlay (not in public repo)
 gatus_alerting_enabled: false
+gatus_discord_webhook_url: ""
 gatus_telegram_token: ""
 gatus_telegram_chat_id: ""
 gatus_alert_on_resolved: true

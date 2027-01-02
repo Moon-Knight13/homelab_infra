@@ -5,6 +5,8 @@
 #   ansible-playbook -i <inventory> ansible/playbooks/base.yml
 #   ansible-playbook -i <inventory> ansible/playbooks/base.yml --limit legion
 
+- import_playbook: ssh-key-sync.yml
+
 - name: Base hardening — all hosts
   hosts: all
   become: true

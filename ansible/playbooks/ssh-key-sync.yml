@@ -1,0 +1,78 @@
+---
+# ssh-key-sync.yml — Retrieve per-host SSH keys from Vault to controller disk.
+#
+# Runs locally for each inventory host. Downloads the per-host SSH keypair
+# from Vault KV when the key file is absent on the controller. Idempotent:
+# existing key files are never overwritten.
+#
+# Requires vault_secret_source == vault and a valid Vault token
+# (VAULT_TOKEN env var or /etc/vault/ansible-token file).
+#
+# Usage (standalone):
+#   ansible-playbook -i <inventory> ansible/playbooks/ssh-key-sync.yml
+#
+# Also imported by base.yml — runs automatically during base/site converge.
+
+- name: Sync SSH keys from Vault to controller
+  hosts: all
+  gather_facts: false
+  connection: local
+
+  tasks:
+    - name: Skip if not using Vault secret source
+      ansible.builtin.meta: end_host
+      when: vault_secret_source | default('vault') != 'vault'
+
+    - name: Check for per-host SSH key on controller
+      ansible.builtin.stat:
+        path: "{{ ssh_key_dir | default('~/.ssh') }}/homelab_{{ inventory_hostname }}_ed25519"
+      register: _ssh_key_on_disk
+
+    - name: Skip if key already exists on disk
+      ansible.builtin.meta: end_host
+      when: _ssh_key_on_disk.stat.exists
+
+    - name: Retrieve SSH keypair from Vault
+      block:
+        - name: Look up SSH keypair in Vault
+          ansible.builtin.set_fact:
+            _vault_ssh_secret: >-
+              {{ lookup('community.hashi_vault.vault_kv2_get',
+                 'homelab/ssh/' ~ inventory_hostname ~ '/deploy',
+                 url=vault_lookup_addr,
+                 token=vault_lookup_token,
+                 engine_mount_point=vault_lookup_mount_point) }}
+          no_log: true
+      rescue:
+        - name: SSH key not in Vault — skip host
+          ansible.builtin.debug:
+            msg: >-
+              SSH key for {{ inventory_hostname }} not in Vault at
+              homelab/ssh/{{ inventory_hostname }}/deploy — skipping.
+              Generate the key (ssh-key-lifecycle) and run vault-migrate.yml.
+        - name: End processing for this host
+          ansible.builtin.meta: end_host
+
+    - name: Ensure SSH directory exists on controller
+      ansible.builtin.file:
+        path: "{{ ssh_key_dir | default('~/.ssh') }}"
+        state: directory
+        mode: "0700"
+
+    - name: Write SSH private key to controller
+      ansible.builtin.copy:
+        content: "{{ _vault_ssh_secret.secret.private_key }}"
+        dest: "{{ ssh_key_dir | default('~/.ssh') }}/homelab_{{ inventory_hostname }}_ed25519"
+        mode: "0600"
+      no_log: true
+
+    - name: Write SSH public key to controller
+      ansible.builtin.copy:
+        content: "{{ _vault_ssh_secret.secret.public_key }}"
+        dest: "{{ ssh_key_dir | default('~/.ssh') }}/homelab_{{ inventory_hostname }}_ed25519.pub"
+        mode: "0644"
+      no_log: true
+
+    - name: SSH key synced from Vault
+      ansible.builtin.debug:
+        msg: "Synced SSH key for {{ inventory_hostname }} from Vault to controller"

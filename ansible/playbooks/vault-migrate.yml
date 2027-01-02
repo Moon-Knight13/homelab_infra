@@ -1,5 +1,5 @@
 ---
-# vault-migrate.yml — Idempotent SOPS-to-Vault migration
+# vault-migrate.yml — Idempotent SOPS-to-Vault migration + SSH key seeding
 #
 # Targets server group hosts with vault_enabled. Runs FROM the Ansible
 # controller (frame) where the SOPS age key lives. Vault API calls
@@ -9,6 +9,14 @@
 # Usage:
 #   ansible-playbook -i <inventory> ansible/playbooks/vault-migrate.yml \
 #     -e vault_root_token=hvs.xxxxx
+#
+# Play 1: SOPS secrets migration (check-before-write, idempotent).
+# Play 2: SSH key migration from controller disk to Vault KV.
+#
+# SSH key path scheme:
+#   homelab/ssh/<hostname>/deploy
+#     private_key — ed25519 private key (PEM)
+#     public_key  — ed25519 public key (OpenSSH format)
 #
 # Safe to re-run: each KV path is read first. If the path already
 # exists in Vault the write is skipped, preserving any credentials
@@ -450,3 +458,129 @@
             + (['homelab/samba/peanut/chris'] if _check_samba_chris.status == 200 else [])
             + (['homelab/samba/peanut/riku'] if _check_samba_riku.status == 200 else []))
             | join(', ') }}
+
+# ── Play 2: SSH key migration ────────────────────────────────────────
+#
+# Store per-host SSH keypairs in Vault KV. Reads existing keys from the
+# controller's ~/.ssh directory and writes them to Vault. Hosts without
+# a local key are skipped (they need key generation first via
+# ssh-key-lifecycle).
+#
+# Safe to re-run: check-before-write preserves keys already in Vault.
+
+- name: Migrate SSH keys to Vault
+  hosts: all
+  gather_facts: false
+  connection: local
+
+  vars:
+    vault_kv_mount: "secret"
+
+  pre_tasks:
+    - name: Skip host if SSH key lifecycle not enabled
+      ansible.builtin.meta: end_host
+      when: not (ssh_key_lifecycle_enabled | default(true))
+
+    - name: Resolve Vault API address
+      ansible.builtin.set_fact:
+        _vault_api_addr: "{{ vault_addr | default('https://vault.' + (coolify_tls_domain | default('home.lab'))) }}"
+      tags: [always]
+
+  tasks:
+    - name: Fail if vault_root_token not provided
+      ansible.builtin.assert:
+        that:
+          - vault_root_token is defined
+          - vault_root_token | length > 0
+        fail_msg: "vault_root_token must be provided via --extra-vars"
+      no_log: true
+
+    # ── Check if already in Vault ───────────────────────────────────
+    - name: Check if ssh/{{ inventory_hostname }}/deploy exists in Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/ssh/{{ inventory_hostname }}/deploy"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200, 404]
+      register: _check_ssh_key
+      no_log: true
+
+    - name: Skip host if key already in Vault
+      ansible.builtin.meta: end_host
+      when: _check_ssh_key.status == 200
+
+    # ── Check controller has key to migrate ─────────────────────────
+    - name: Check SSH private key exists on controller
+      ansible.builtin.stat:
+        path: "{{ ssh_key_dir | default('~/.ssh') }}/homelab_{{ inventory_hostname }}_ed25519"
+      register: _ssh_privkey_stat
+
+    - name: Check SSH public key exists on controller
+      ansible.builtin.stat:
+        path: "{{ ssh_key_dir | default('~/.ssh') }}/homelab_{{ inventory_hostname }}_ed25519.pub"
+      register: _ssh_pubkey_stat
+
+    - name: Skip host if key not on controller
+      block:
+        - name: Warn — no key to migrate
+          ansible.builtin.debug:
+            msg: >-
+              SSH key for {{ inventory_hostname }} not found on controller at
+              {{ ssh_key_dir | default('~/.ssh') }}/homelab_{{ inventory_hostname }}_ed25519
+              — skipping. Generate the key first (ssh-key-lifecycle), then re-run.
+        - name: End processing for this host
+          ansible.builtin.meta: end_host
+      when: not (_ssh_privkey_stat.stat.exists | default(false)) or
+            not (_ssh_pubkey_stat.stat.exists | default(false))
+
+    # ── Read keys and write to Vault ────────────────────────────────
+    - name: Read SSH private key from controller
+      ansible.builtin.slurp:
+        src: "{{ ssh_key_dir | default('~/.ssh') }}/homelab_{{ inventory_hostname }}_ed25519"
+      register: _ssh_privkey_raw
+      no_log: true
+
+    - name: Read SSH public key from controller
+      ansible.builtin.slurp:
+        src: "{{ ssh_key_dir | default('~/.ssh') }}/homelab_{{ inventory_hostname }}_ed25519.pub"
+      register: _ssh_pubkey_raw
+      no_log: true
+
+    - name: Write SSH key to Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/ssh/{{ inventory_hostname }}/deploy"
+        method: POST
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        body_format: json
+        body:
+          data:
+            private_key: "{{ _ssh_privkey_raw.content | b64decode }}"
+            public_key: "{{ _ssh_pubkey_raw.content | b64decode }}"
+        status_code: [200]
+      no_log: true
+
+    # ── Verify round-trip ───────────────────────────────────────────
+    - name: Read back SSH key from Vault
+      ansible.builtin.uri:
+        url: "{{ _vault_api_addr }}/v1/{{ vault_kv_mount }}/data/homelab/ssh/{{ inventory_hostname }}/deploy"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ vault_root_token }}"
+        status_code: [200]
+      register: _verify_ssh_key
+      no_log: true
+
+    - name: Assert SSH key round-trip
+      ansible.builtin.assert:
+        that:
+          - _verify_ssh_key.json.data.data.private_key == (_ssh_privkey_raw.content | b64decode)
+          - _verify_ssh_key.json.data.data.public_key == (_ssh_pubkey_raw.content | b64decode)
+        fail_msg: "Round-trip verification FAILED for ssh/{{ inventory_hostname }}/deploy"
+        success_msg: "ssh/{{ inventory_hostname }}/deploy — written and verified"
+      no_log: true
+
+    - name: SSH key migration result
+      ansible.builtin.debug:
+        msg: "SSH key for {{ inventory_hostname }} written to Vault and verified"

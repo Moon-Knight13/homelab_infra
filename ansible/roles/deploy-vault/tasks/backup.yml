@@ -30,8 +30,10 @@
   ansible.builtin.set_fact:
     _nas_backup_password: >-
       {{ lookup('community.hashi_vault.vault_kv2_get',
-         'samba/' ~ vault_nas_host ~ '/' ~ vault_nas_samba_user,
-         engine_mount_point=vault_kv_mount_point)['secret']['value'] }}
+         'homelab/samba/' ~ vault_nas_host ~ '/' ~ vault_nas_samba_user,
+         url=vault_lookup_addr,
+         token=vault_lookup_token,
+         engine_mount_point=vault_lookup_mount_point)['secret']['password'] }}
   no_log: true
   when:
     - vault_nas_backup_enabled

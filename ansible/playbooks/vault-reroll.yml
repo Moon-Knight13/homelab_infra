@@ -97,40 +97,104 @@
 
     # ── Generate new passwords ───────────────────────────────────────
 
-    - name: Generate new Coolify admin password
-      ansible.builtin.set_fact:
-        _new_coolify_admin_pass: >-
-          {{ lookup('ansible.builtin.password',
-             '/dev/null length=32 chars=ascii_letters,digits') }}
+    - name: Generate new Coolify admin password (diceware)
+      ansible.builtin.command:
+        cmd: python3 scripts/generate-diceware.py
+        chdir: "{{ playbook_dir }}/../.."
+      register: _gen_coolify_admin
+      changed_when: false
+      delegate_to: localhost
+      become: false
       no_log: true
 
-    - name: Generate new Samba passwords
+    - name: Set Coolify admin password fact
       ansible.builtin.set_fact:
-        _new_samba_deploy: >-
-          {{ lookup('ansible.builtin.password',
-             '/dev/null length=32 chars=ascii_letters,digits') }}
-        _new_samba_chris: >-
-          {{ lookup('ansible.builtin.password',
-             '/dev/null length=32 chars=ascii_letters,digits') }}
-        _new_samba_riku: >-
-          {{ lookup('ansible.builtin.password',
-             '/dev/null length=32 chars=ascii_letters,digits') }}
+        _new_coolify_admin_pass: "{{ _gen_coolify_admin.stdout }}"
       no_log: true
 
-    - name: Generate new breakglass passwords
+    - name: Generate new Samba deploy password (diceware)
+      ansible.builtin.command:
+        cmd: python3 scripts/generate-diceware.py
+        chdir: "{{ playbook_dir }}/../.."
+      register: _gen_samba_deploy
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Generate new Samba chris password (diceware)
+      ansible.builtin.command:
+        cmd: python3 scripts/generate-diceware.py
+        chdir: "{{ playbook_dir }}/../.."
+      register: _gen_samba_chris
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Generate new Samba riku password (diceware)
+      ansible.builtin.command:
+        cmd: python3 scripts/generate-diceware.py
+        chdir: "{{ playbook_dir }}/../.."
+      register: _gen_samba_riku
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Set Samba password facts
       ansible.builtin.set_fact:
-        _new_bg_legion_root: >-
-          {{ lookup('ansible.builtin.password',
-             '/dev/null length=32 chars=ascii_letters,digits') }}
-        _new_bg_legion_deploy: >-
-          {{ lookup('ansible.builtin.password',
-             '/dev/null length=32 chars=ascii_letters,digits') }}
-        _new_bg_peanut_root: >-
-          {{ lookup('ansible.builtin.password',
-             '/dev/null length=32 chars=ascii_letters,digits') }}
-        _new_bg_peanut_deploy: >-
-          {{ lookup('ansible.builtin.password',
-             '/dev/null length=32 chars=ascii_letters,digits') }}
+        _new_samba_deploy: "{{ _gen_samba_deploy.stdout }}"
+        _new_samba_chris: "{{ _gen_samba_chris.stdout }}"
+        _new_samba_riku: "{{ _gen_samba_riku.stdout }}"
+      no_log: true
+
+    - name: Generate breakglass legion root password (diceware)
+      ansible.builtin.command:
+        cmd: python3 scripts/generate-diceware.py
+        chdir: "{{ playbook_dir }}/../.."
+      register: _gen_bg_legion_root
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Generate breakglass legion deploy password (diceware)
+      ansible.builtin.command:
+        cmd: python3 scripts/generate-diceware.py
+        chdir: "{{ playbook_dir }}/../.."
+      register: _gen_bg_legion_deploy
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Generate breakglass peanut root password (diceware)
+      ansible.builtin.command:
+        cmd: python3 scripts/generate-diceware.py
+        chdir: "{{ playbook_dir }}/../.."
+      register: _gen_bg_peanut_root
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Generate breakglass peanut deploy password (diceware)
+      ansible.builtin.command:
+        cmd: python3 scripts/generate-diceware.py
+        chdir: "{{ playbook_dir }}/../.."
+      register: _gen_bg_peanut_deploy
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+    - name: Set breakglass password facts
+      ansible.builtin.set_fact:
+        _new_bg_legion_root: "{{ _gen_bg_legion_root.stdout }}"
+        _new_bg_legion_deploy: "{{ _gen_bg_legion_deploy.stdout }}"
+        _new_bg_peanut_root: "{{ _gen_bg_peanut_root.stdout }}"
+        _new_bg_peanut_deploy: "{{ _gen_bg_peanut_deploy.stdout }}"
       no_log: true
 
     # ── Write new credentials to Vault (overwrite) ───────────────────

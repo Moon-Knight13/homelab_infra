@@ -57,6 +57,7 @@
       register: _vault_health
       delegate_to: localhost
       become: false
+      check_mode: false
 
     - name: Fail if Vault not healthy
       ansible.builtin.assert:
@@ -64,6 +65,7 @@
           - _vault_health.json.initialized
           - not _vault_health.json.sealed
         fail_msg: "Vault is not initialized or is sealed"
+      when: _vault_health is not skipped
 
     # ── Read existing values to preserve non-password fields ─────────
 
@@ -78,6 +80,7 @@
       no_log: true
       delegate_to: localhost
       become: false
+      check_mode: false
 
     - name: Read existing coolify/api from Vault
       ansible.builtin.uri:
@@ -90,6 +93,7 @@
       no_log: true
       delegate_to: localhost
       become: false
+      check_mode: false
 
     # ── Generate new passwords ───────────────────────────────────────
 
@@ -260,6 +264,7 @@
       no_log: true
       delegate_to: localhost
       become: false
+      check_mode: false
 
     - name: Assert coolify/admin password updated
       ansible.builtin.assert:
@@ -268,6 +273,7 @@
         fail_msg: "Coolify admin password NOT updated in Vault"
         success_msg: "coolify/admin — password rerolled and verified"
       no_log: true
+      when: _verify_coolify_admin is not skipped
 
     - name: Verify samba passwords read-back
       ansible.builtin.uri:
@@ -280,6 +286,7 @@
       no_log: true
       delegate_to: localhost
       become: false
+      check_mode: false
       loop:
         - { user: deploy, expected: "{{ _new_samba_deploy }}" }
         - { user: chris, expected: "{{ _new_samba_chris }}" }
@@ -297,6 +304,7 @@
       loop_control:
         label: "samba/peanut/{{ item.item.user }}"
       no_log: true
+      when: _verify_samba is not skipped
 
     - name: Verify breakglass read-back
       ansible.builtin.uri:
@@ -309,6 +317,7 @@
       no_log: true
       delegate_to: localhost
       become: false
+      check_mode: false
       loop:
         - legion
         - peanut
@@ -427,7 +436,9 @@
       no_log: true
       delegate_to: localhost
       become: false
-      when: _new_api_token is defined
+      when:
+        - _new_api_token is defined
+        - not ansible_check_mode
 
     - name: Verify Coolify API with new token
       ansible.builtin.uri:
@@ -439,7 +450,9 @@
         status_code: 200
       register: _api_verify
       no_log: true
-      when: _new_api_token is defined
+      when:
+        - _new_api_token is defined
+        - not ansible_check_mode
 
     - name: Assert Coolify API responds
       ansible.builtin.assert:
@@ -447,7 +460,9 @@
           - _api_verify.json | length > 0
         fail_msg: "Coolify API did not respond with new token"
         success_msg: "Coolify API verified — {{ _api_verify.json | length }} server(s)"
-      when: _new_api_token is defined
+      when:
+        - _new_api_token is defined
+        - _api_verify is not skipped
 
 # ── Play 3: Apply Samba passwords ───────────────────────────────────
 
@@ -522,7 +537,9 @@
         return_content: true
         status_code: 200
       no_log: true
-      when: coolify_enabled | default(false)
+      when:
+        - coolify_enabled | default(false)
+        - not ansible_check_mode
 
     - name: Verify Gatus responds
       ansible.builtin.uri:
@@ -531,12 +548,14 @@
         status_code: [200]
       register: _gatus_health
       failed_when: false
+      when: not ansible_check_mode
 
     - name: Report Gatus status
       ansible.builtin.debug:
         msg: >-
           Gatus: {{ 'OK' if _gatus_health.status | default(0) == 200
                      else 'FAILED (' ~ (_gatus_health.status | default('unreachable')) ~ ')' }}
+      when: _gatus_health is not skipped
 
     - name: Reroll complete
       ansible.builtin.debug:

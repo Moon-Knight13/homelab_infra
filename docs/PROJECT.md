@@ -43,7 +43,7 @@ All `ansible-playbook` calls need BOTH inventory paths so Ansible merges them:
 ```bash
 ansible-playbook \
   -i ansible/inventory \
-  -i /path/to/homelab_planning/deployments/home/inventory \ # leak-scan:allow
+  -i /path/to/private-planning-repo/deployments/home/inventory \
   ansible/playbooks/site.yml
 ```
 

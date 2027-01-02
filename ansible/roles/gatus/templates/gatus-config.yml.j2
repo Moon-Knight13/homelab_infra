@@ -3,7 +3,16 @@ storage:
   type: sqlite
   path: /data/gatus.db
 
-{% if gatus_alerting_enabled and gatus_telegram_token %}
+{% if gatus_alerting_enabled and gatus_discord_webhook_url %}
+alerting:
+  discord:
+    webhook-url: "{{ gatus_discord_webhook_url }}"
+    default-alert:
+      enabled: true
+      send-on-resolved: {{ gatus_alert_on_resolved | lower }}
+      failure-threshold: {{ gatus_alert_failure_threshold }}
+      success-threshold: {{ gatus_alert_success_threshold }}
+{% elif gatus_alerting_enabled and gatus_telegram_token %}
 alerting:
   telegram:
     token: "{{ gatus_telegram_token }}"
@@ -26,6 +35,10 @@ endpoints:
 {% endfor %}
 {% if gatus_alerting_enabled %}
     alerts:
+{% if gatus_discord_webhook_url %}
+      - type: discord
+{% elif gatus_telegram_token %}
       - type: telegram
+{% endif %}
 {% endif %}
 {% endfor %}

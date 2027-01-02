@@ -35,7 +35,7 @@ sessions — verify against live repo state, not prose summaries.
 ### Ansible inventory overlay
 
 homelab_infra (public) holds roles, playbooks, and `group_vars`.
-homelab_planning (private) holds `hosts.yml` with real IPs and `host_vars/` with
+homelab_planning (private) holds `hosts.yml` with real IPs and `host_vars/` with <!-- leak-scan:allow -->
 per-host feature flags.
 
 All `ansible-playbook` calls need BOTH inventory paths so Ansible merges them:
@@ -43,7 +43,7 @@ All `ansible-playbook` calls need BOTH inventory paths so Ansible merges them:
 ```bash
 ansible-playbook \
   -i ansible/inventory \
-  -i /path/to/homelab_planning/deployments/home/inventory \
+  -i /path/to/homelab_planning/deployments/home/inventory \ # leak-scan:allow
   ansible/playbooks/site.yml
 ```
 
